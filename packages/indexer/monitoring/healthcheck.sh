@@ -8,9 +8,9 @@ set -euo pipefail
 
 NOTIFY=/srv/rcdev/reality-eth-design/packages/indexer/monitoring/notify.sh
 STATE_DIR=/var/lib/reality-eth
-STALE_THRESHOLD=3600  # seconds — alert if no questions updated within this window
+STALE_THRESHOLD=21600  # seconds (6h) — alert if no questions updated within this window
 
-source /srv/rcdev/reality-eth-design/packages/ponder/.env.local
+source /srv/rcdev/reality-eth-design/packages/indexer/.env.local
 
 # Edge-detect a condition: send alert on first bad check, recovery on first good check.
 # check_edge NAME IS_OK MSG_DOWN MSG_UP
