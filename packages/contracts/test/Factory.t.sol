@@ -68,8 +68,12 @@ contract FactoryTest is Test {
             "template 2 seeded (single-select)"
         );
         assertEq(uint256(inst.getTemplate(4).answerType), uint256(AnswerType.Datetime), "template 4 seeded (datetime)");
-        vm.expectRevert(); // v4 seeds the 5 generalized defaults (0..4)
-        inst.getTemplate(5);
+        assertEq(uint256(inst.getTemplate(5).answerType), uint256(AnswerType.Hash), "template 5 seeded (hash)");
+        assertEq(
+            uint256(inst.getTemplate(6).answerType), uint256(AnswerType.Assertion), "template 6 seeded (assertion)"
+        );
+        vm.expectRevert(); // v4 seeds the 7 generalized defaults (0..6)
+        inst.getTemplate(7);
 
         string[] memory params = new string[](1);
         params[0] = "q";
