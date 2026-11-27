@@ -219,7 +219,8 @@ Applied to the *derived* bond (not the raw value):
 | B-7,8 | tier validation / minBond | `V4BondTiers*` | unit ✓ |
 | B-9 | getAnswerFeeForBond inverse | — | **property TODO** |
 | V-1 | answer always valid (incl. arbitrator) | `V4Template*` + (arbitrator case) | **test TODO** |
-| F-1..3 | fee conservation | `BondClaim`, `Fees` | partial, **fuzz TODO** |
+| F-1 | claim-fee → treasury conserved | `BondClaim::test_claim_fee_conserved_to_treasury` | ✓ (both cores) |
+| F-2,3 | tier-fee conserved / no burn unless 0x0 | `V4Conservation*`, `V4BondTiers*` | ✓ |
 | G-1 | value conservation | `V4Conservation` (ETH), `V4ConservationERC20` (tokens) | invariant ✓ (claim/F-1 still TODO) |
 | E-1..3 | ERC20 init / CEI | `Factory`, `ReentrancyERC20`, `V4ConservationERC20` (pull path) | partial |
 
