@@ -220,8 +220,8 @@ Applied to the *derived* bond (not the raw value):
 | B-9 | getAnswerFeeForBond inverse | — | **property TODO** |
 | V-1 | answer always valid (incl. arbitrator) | `V4Template*` + (arbitrator case) | **test TODO** |
 | F-1..3 | fee conservation | `BondClaim`, `Fees` | partial, **fuzz TODO** |
-| G-1 | value conservation | — | **invariant TODO (primary)** |
-| E-1..3 | ERC20 init / CEI | `Factory`, `ReentrancyERC20` | partial |
+| G-1 | value conservation | `V4Conservation` (ETH), `V4ConservationERC20` (tokens) | invariant ✓ (claim/F-1 still TODO) |
+| E-1..3 | ERC20 init / CEI | `Factory`, `ReentrancyERC20`, `V4ConservationERC20` (pull path) | partial |
 
 Next step (#2 of the assurance plan): encode B-1/B-3/B-4/B-6, F-1..3 and G-1 as Foundry `invariant_*`
 handlers, and aim SMTChecker/Halmos at B-1/B-3/B-4 and G-1.
