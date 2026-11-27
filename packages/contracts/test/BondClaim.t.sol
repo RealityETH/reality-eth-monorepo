@@ -31,6 +31,34 @@ contract BondClaimTest is RealityETHStd {
         assertEq(rc.balanceOf(sdr), 640 + _subFee(320) + _subFee(160) + _subFee(80) + _subFee(40) + _subFee(20) + 1000);
     }
 
+    // F-1 (V4_SPEC_AND_INVARIANTS.md §6): the bond-claim fee docked from the non-final bonds is
+    // credited to the treasury, not lost. Only the v4 core redirects to a treasury (older versions
+    // burn it), so this is a v4-only check.
+    function test_claim_fee_conserved_to_treasury() public {
+        if (versionNum != 40) {
+            vm.skip(true);
+            return;
+        }
+        address sdr = makeAddr("sdr");
+        _submit(question_id, 1001, 0, 20, sdr);
+        _submit(question_id, 1001, 20, 40, sdr);
+        _submit(question_id, 1001, 40, 80, sdr);
+        _submit(question_id, 1001, 80, 160, sdr);
+        _submit(question_id, 1001, 160, 320, sdr);
+        _submit(question_id, 1001, 320, 640, sdr);
+        _advanceClock(33);
+        (bytes32[] memory hs, address[] memory ad, uint256[] memory bo, bytes32[] memory an) = _buildClaimNoArb();
+        _claim(hs, ad, bo, an);
+        // Every bond plus the question's bounty ends up split between the claimant and the treasury;
+        // the 2.5% docked from the non-final bonds is conserved, not burned.
+        uint256 totalBonds = 20 + 40 + 80 + 160 + 320 + 640;
+        uint256 bounty = 1000;
+        assertEq(
+            rc.balanceOf(sdr) + rc.balanceOf(TREASURY), totalBonds + bounty, "F-1: claim fee conserved to treasury"
+        );
+        assertGt(rc.balanceOf(TREASURY), 0, "treasury actually received the docked fee");
+    }
+
     function test_bond_claim_same_person_contradicting_self() public {
         address k3 = makeAddr("k3");
         _submit(question_id, 1001, 0, 20, k3);
