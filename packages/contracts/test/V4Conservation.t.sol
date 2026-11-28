@@ -3,7 +3,7 @@ pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
 import {RealityETH_v4_0} from "../src/RealityETH-4.0.sol";
-import {AnswerType, Template, BondTier} from "../src/RealityETHTypes.sol";
+import {AnswerType, Template, BondTier, AskQuestionArgs} from "../src/RealityETHTypes.sol";
 
 /// Stateful invariant test for value conservation on the ETH core
 /// (see V4_SPEC_AND_INVARIANTS.md §9 G-1, §6 F-2). A handler drives random
@@ -44,7 +44,9 @@ contract ConservationHandler is Test {
         if (b > a.balance) return;
         uint256 tid = tiered ? tieredTid : plainTid;
         vm.prank(a);
-        try rc.askQuestion{value: b}(tid, _one("Q"), _none(), ARB, 30, 0, 0) returns (bytes32 qid) {
+        try rc.askQuestion{value: b}(AskQuestionArgs(tid, _one("Q"), _none(), "", "", "", ARB, 30, 0, 0, 0)) returns (
+            bytes32 qid
+        ) {
             ghostIn += b;
             qids.push(qid);
         } catch {}

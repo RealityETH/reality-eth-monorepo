@@ -5,7 +5,7 @@ pragma solidity ^0.8.4;
 import {IBalanceHolder_ERC20} from "./IBalanceHolder_ERC20.sol";
 import {IERC20} from "./IERC20.sol";
 import {IRealityETHErrors_ERC20} from "./IRealityETHErrors_ERC20.sol";
-import {AnswerType, Template, BondTier} from "../RealityETHTypes.sol";
+import {AnswerType, Template, BondTier, AskQuestionArgs} from "../RealityETHTypes.sol";
 
 /* solhint-disable func-name-mixedcase */
 
@@ -37,6 +37,13 @@ interface IRealityETHCore_ERC20 is IBalanceHolder_ERC20, IRealityETHErrors_ERC20
         uint256 nonce,
         uint256 created
     );
+    /// @notice Asker-supplied description/category/lang for a new question, when the template enables
+    /// but does not preset them. Committed in the question's content hash; emitted only when non-empty.
+    /// @param questionId The ID of the question
+    /// @param description The asker-supplied description (empty if not supplied)
+    /// @param category The asker-supplied category (empty if not supplied)
+    /// @param lang The asker-supplied language (empty if not supplied)
+    event LogNewQuestionMetadata(bytes32 indexed questionId, string description, string category, string lang);
     event LogNewTemplate(uint256 indexed templateId, address indexed user);
     event LogBondTierFeePaid(bytes32 indexed questionId, address indexed arbitrator, uint256 fee);
     event LogNotifyOfArbitrationRequest(bytes32 indexed questionId, address indexed user);
@@ -73,68 +80,14 @@ interface IRealityETHCore_ERC20 is IBalanceHolder_ERC20, IRealityETHErrors_ERC20
         uint256 queuedFunds; // Only used on v3 or lower (related to commit-reveal)
     }
 
-    /// @notice Ask a new question without a bounty and return the ID
-    /// @dev The question stores only a content hash on-chain; raw params/outcomes go in the LogNewQuestion event. The template itself is stored on-chain (templateRegistry).
-    /// @dev Without the token param it asks with no bounty; use askQuestionERC20 to include one.
-    /// @dev This has the same function signature as askQuestion() in the non-ERC20 version, which is optionally payable.
-    /// @param templateId The ID number of the template the question will use
-    /// @param params A string containing the parameters that will be passed into the template to make the question
-    /// @param arbitrator The arbitration contract that will have the final word on the answer if there is a dispute
-    /// @param timeout How long the contract should wait after the answer is changed before finalizing on that answer
-    /// @param openingTs If set, the earliest time it should be possible to answer the question.
-    /// @param nonce A user-specified nonce used in the question ID. Change it to repeat a question.
-    /// @return The ID of the newly-created question, created deterministically.
-    function askQuestion(
-        uint256 templateId,
-        string[] calldata params,
-        string[] calldata outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce
-    ) external returns (bytes32);
-    /// @notice Ask a new question with a bounty and return the ID
-    /// @dev The question stores only a content hash on-chain; raw params/outcomes go in the LogNewQuestion event. The template itself is stored on-chain (templateRegistry).
-    /// @param templateId The ID number of the template the question will use
-    /// @param params A string containing the parameters that will be passed into the template to make the question
-    /// @param arbitrator The arbitration contract that will have the final word on the answer if there is a dispute
-    /// @param timeout How long the contract should wait after the answer is changed before finalizing on that answer
-    /// @param openingTs If set, the earliest time it should be possible to answer the question.
-    /// @param nonce A user-specified nonce used in the question ID. Change it to repeat a question.
-    /// @param tokens The combined initial question bounty and question fee
-    /// @return The ID of the newly-created question, created deterministically.
-    function askQuestionERC20(
-        uint256 templateId,
-        string[] calldata params,
-        string[] calldata outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce,
-        uint256 tokens
-    ) external returns (bytes32);
     /// @notice Ask a new question and return the ID
     /// @dev The question stores only a content hash on-chain; raw params/outcomes go in the LogNewQuestion event. The template itself is stored on-chain (templateRegistry).
-    /// @param templateId The ID number of the template the question will use
-    /// @param params A string containing the parameters that will be passed into the template to make the question
-    /// @param arbitrator The arbitration contract that will have the final word on the answer if there is a dispute
-    /// @param timeout How long the contract should wait after the answer is changed before finalizing on that answer
-    /// @param openingTs If set, the earliest time it should be possible to answer the question.
-    /// @param nonce A user-specified nonce used in the question ID. Change it to repeat a question.
-    /// @param minBond The minimum bond that may be used for an answer.
-    /// @param tokens Number of tokens sent
+    /// @param args The question inputs (see AskQuestionArgs): template, params/outcomes, arbitrator, timeout,
+    /// openingTs, nonce, minBond, and asker-supplied description/category/lang. The three text fields must be
+    /// empty for a template field that is preset or unused, and are committed in the content hash when set.
+    /// @param tokens The combined initial question bounty and question fee (0 for no bounty)
     /// @return The ID of the newly-created question, created deterministically.
-    function askQuestionWithMinBondERC20(
-        uint256 templateId,
-        string[] calldata params,
-        string[] calldata outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce,
-        uint256 minBond,
-        uint256 tokens
-    ) external returns (bytes32);
+    function askQuestionERC20(AskQuestionArgs calldata args, uint256 tokens) external returns (bytes32);
     /// @notice Submit the answer for a question, for use by the arbitrator, working out the appropriate winner based on the last answer details.
     /// @dev Doesn't require (or allow) a bond.
     /// @param questionId The ID of the question
@@ -246,24 +199,6 @@ interface IRealityETHCore_ERC20 is IBalanceHolder_ERC20, IRealityETHErrors_ERC20
     /// @notice Create the initial set of default templates (bool, uint, single-select, multiple-select, datetime, assertion).
     /// @dev Called by the constructor, and callable once on a freshly-deployed proxy clone that has no templates yet. Reverts if any template already exists.
     function createInitialTemplates() external;
-    /// @notice Create a new reusable template and use it to ask a question
-    /// @dev The question stores only a content hash on-chain; raw params/outcomes go in the LogNewQuestion event. The template itself is stored on-chain (templateRegistry).
-    /// @param template The template content
-    /// @param params A string containing the parameters that will be passed into the template to make the question
-    /// @param arbitrator The arbitration contract that will have the final word on the answer if there is a dispute
-    /// @param timeout How long the contract should wait after the answer is changed before finalizing on that answer
-    /// @param openingTs If set, the earliest time it should be possible to answer the question.
-    /// @param nonce A user-specified nonce used in the question ID. Change it to repeat a question.
-    /// @return The ID of the newly-created template, which is created sequentially.
-    function createTemplateAndAskQuestion(
-        Template calldata template,
-        string[] calldata params,
-        string[] calldata outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce
-    ) external returns (bytes32);
     /// @notice Add funds to the bounty for a question
     /// @dev Add bounty funds after the initial question creation. Can be done any time until the question is finalized.
     /// @param questionId The ID of the question you wish to fund
@@ -277,28 +212,14 @@ interface IRealityETHCore_ERC20 is IBalanceHolder_ERC20, IRealityETHErrors_ERC20
     function notifyOfArbitrationRequest(bytes32 questionId, address requester, uint256 maxPrevious) external;
     /// @notice Asks a new question reopening a previously-asked question that was settled too soon
     /// @dev A special version of askQuestion() that replaces a previous question that was settled too soon
-    /// @param templateId The ID number of the template the question will use
-    /// @param params A string containing the parameters that will be passed into the template to make the question
-    /// @param arbitrator The arbitration contract that will have the final word on the answer if there is a dispute
-    /// @param timeout How long the contract should wait after the answer is changed before finalizing on that answer
-    /// @param openingTs If set, the earliest time it should be possible to answer the question.
-    /// @param nonce A user-specified nonce used in the question ID. Change it to repeat a question.
-    /// @param minBond The minimum bond that can be used to provide the first answer.
+    /// @param args The question inputs (see AskQuestionArgs); must match the reopened question exactly except
+    /// for the nonce and the creator.
     /// @param reopensQuestionId The ID of the question this reopens
     /// @param tokens The number of tokens you want to use as an additional question reward for the reopened question.
     /// @return The ID of the newly-created question, created deterministically.
-    function reopenQuestionERC20(
-        uint256 templateId,
-        string[] calldata params,
-        string[] calldata outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce,
-        uint256 minBond,
-        bytes32 reopensQuestionId,
-        uint256 tokens
-    ) external returns (bytes32);
+    function reopenQuestionERC20(AskQuestionArgs calldata args, bytes32 reopensQuestionId, uint256 tokens)
+        external
+        returns (bytes32);
     /// @notice Set the address of the ERC20 token that will be used for bonds.
     /// @dev Should not be used with ERC20-like token contracts that implement callbacks like ERC777 that could cause re-entrancy issues
     /// @param _token The ERC20 token that will be used for bonds.

@@ -4,6 +4,7 @@ pragma solidity ^0.8.20;
 import {RealityETHStd} from "./StdSetup.t.sol";
 import {IRealityETHCore} from "../src/interfaces/IRealityETHCore.sol";
 import {IRealityETHCore_ERC20} from "../src/interfaces/IRealityETHCore_ERC20.sol";
+import {AskQuestionArgs} from "../src/RealityETHTypes.sol";
 
 /// Ported from tests/python/test.py — question fees, minimum bond, arbitrator
 /// admin (metadata / registered wallet), null arbitrator, and gas checks.
@@ -140,7 +141,10 @@ contract FeesTest is RealityETHStd {
                 g = gasleft();
                 IRealityETHCore_ERC20(address(rc))
                     .askQuestionERC20(
-                        _tid(0), _v4Params("my question 2"), _v4NoOutcomes(), address(arb), 10, 0, 0, 1100
+                        AskQuestionArgs(
+                            _tid(0), _v4Params("my question 2"), _v4NoOutcomes(), "", "", "", address(arb), 10, 0, 0, 0
+                        ),
+                        1100
                     );
                 g = g - gasleft();
             } else {
@@ -154,7 +158,9 @@ contract FeesTest is RealityETHStd {
             if (versionNum >= 40) {
                 g = gasleft();
                 IRealityETHCore(address(rc)).askQuestion{value: 1100}(
-                    _tid(0), _v4Params("my question 2"), _v4NoOutcomes(), address(arb), 10, 0, 0
+                    AskQuestionArgs(
+                        _tid(0), _v4Params("my question 2"), _v4NoOutcomes(), "", "", "", address(arb), 10, 0, 0, 0
+                    )
                 );
                 g = g - gasleft();
             } else {

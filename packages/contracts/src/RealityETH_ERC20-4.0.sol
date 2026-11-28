@@ -5,7 +5,7 @@ pragma solidity ^0.8.20;
 import {IERC20} from "./interfaces/IERC20.sol";
 import {IRealityETHCore_ERC20} from "./interfaces/IRealityETHCore_ERC20.sol";
 import {BalanceHolder_ERC20} from "./BalanceHolder_ERC20.sol";
-import {AnswerType, Template, BondTier} from "./RealityETHTypes.sol";
+import {AnswerType, Template, BondTier, AskQuestionArgs} from "./RealityETHTypes.sol";
 
 // solhint-disable-next-line contract-name-camelcase
 contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
@@ -454,51 +454,72 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
         return t.minBondFromTemplate ? t.minBond : _questions[questionId].minBond;
     }
 
-    // Bundles a new question's scalar inputs to keep the ask functions under the stack limit.
-    struct NewQuestionArgs {
-        uint256 templateId;
-        address arbitrator;
-        uint32 timeout;
-        uint32 openingTs;
-        uint256 nonce;
-        uint256 minBond;
-        uint256 tokens;
+    // The on-chain commitment to a question's content: the template, opening time, and the
+    // asker-supplied params/outcomes/description/category/lang. Shared by ask and reopen so the two
+    // can never compute it differently.
+    function _contentHash(
+        uint256 templateId,
+        uint32 openingTs,
+        string[] memory params,
+        string[] memory outcomes,
+        string memory description,
+        string memory category,
+        string memory lang
+    ) internal pure returns (bytes32) {
+        // abi.encode (not encodePacked): the dynamic string[]/string fields cannot be packed unambiguously.
+        return keccak256(abi.encode(templateId, openingTs, params, outcomes, description, category, lang));
+    }
+
+    // The asker may supply description/category/lang only for a field the template enables but leaves
+    // unset (has* true, stored string empty). A preset or unused field must be left empty by the asker.
+    function _validateAskerFields(
+        uint256 templateId,
+        string memory description,
+        string memory category,
+        string memory lang
+    ) internal view {
+        Template storage t = templateRegistry[templateId];
+        if (bytes(description).length != 0 && !(t.hasDescription && bytes(t.description).length == 0)) {
+            revert OverrideNotAllowed();
+        }
+        if (bytes(category).length != 0 && !(t.hasCategory && bytes(t.category).length == 0)) {
+            revert OverrideNotAllowed();
+        }
+        if (bytes(lang).length != 0 && !(t.hasLang && bytes(t.lang).length == 0)) revert OverrideNotAllowed();
     }
 
     // Central question creation: resolves template defaults/overrides, derives the id, stores the
-    // question, and emits. Token movement (if any) is handled by the public ERC20 wrappers.
-    function _createQuestion(NewQuestionArgs memory a, string[] memory params, string[] memory outcomes)
-        internal
-        returns (bytes32)
-    {
+    // question, and emits. The bounty is `tokens`; the public wrapper pulls them via _deductTokensOrRevert.
+    function _createQuestion(AskQuestionArgs calldata a, uint256 tokens) internal returns (bytes32) {
         if (a.templateId >= nextTemplateID) revert TemplateMustExist();
         // The asker must supply exactly one param per interpolation slot in the template title.
-        if (params.length != _titleSlotCount(a.templateId)) revert ParamsLengthMismatch();
-        a.arbitrator = _effectiveArbitrator(templateRegistry[a.templateId], a.arbitrator);
-        a.minBond = _effectiveMinBond(templateRegistry[a.templateId], a.minBond);
+        if (a.params.length != _titleSlotCount(a.templateId)) revert ParamsLengthMismatch();
+        _validateAskerFields(a.templateId, a.description, a.category, a.lang);
+        address arbitrator = _effectiveArbitrator(templateRegistry[a.templateId], a.arbitrator);
+        uint256 minBond = _effectiveMinBond(templateRegistry[a.templateId], a.minBond);
         // Bond tiers measure thresholds as a percentage of minBond, so they need a positive one.
-        if (templateBondTiers[a.templateId].length != 0 && a.minBond == 0) revert MinBondRequiredForBondTiers();
+        if (templateBondTiers[a.templateId].length != 0 && minBond == 0) revert MinBondRequiredForBondTiers();
 
-        // abi.encode (not encodePacked): params/outcomes are dynamic string[], which packed encoding cannot represent unambiguously.
-        bytes32 contentHash = keccak256(abi.encode(a.templateId, a.openingTs, params, outcomes));
+        bytes32 contentHash =
+            _contentHash(a.templateId, a.openingTs, a.params, a.outcomes, a.description, a.category, a.lang);
         bytes32 questionId = keccak256(
-            abi.encodePacked(contentHash, a.arbitrator, a.timeout, a.minBond, address(this), msg.sender, a.nonce)
+            abi.encodePacked(contentHash, arbitrator, a.timeout, minBond, address(this), msg.sender, a.nonce)
         );
 
-        _askQuestion(questionId, a.templateId, contentHash, a.timeout, a.openingTs, a.tokens);
+        _askQuestion(questionId, a.templateId, contentHash, a.timeout, a.openingTs, tokens);
 
         // Store the question-specific overridable fields.
         // If it's already in the template we'll read it from there instead to avoid gas storage cost
         // Scoped to avoid stack-too-deep later
         {
             Template storage t = templateRegistry[a.templateId];
-            if (!t.arbitratorFromTemplate && a.arbitrator != address(0)) {
-                _questions[questionId].arbitrator = a.arbitrator;
+            if (!t.arbitratorFromTemplate && arbitrator != address(0)) {
+                _questions[questionId].arbitrator = arbitrator;
             }
-            if (!t.minBondFromTemplate && a.minBond != 0) {
-                _questions[questionId].minBond = a.minBond;
+            if (!t.minBondFromTemplate && minBond != 0) {
+                _questions[questionId].minBond = minBond;
             }
-            uint256 outcomeCount = _resolveOutcomeCount(a.templateId, outcomes);
+            uint256 outcomeCount = _resolveOutcomeCount(a.templateId, a.outcomes);
             if (outcomeCount != 0) {
                 // forge-lint: disable-next-line(unsafe-typecast) -- outcome count is capped at 256
                 _questions[questionId].outcomeCount = uint16(outcomeCount);
@@ -506,108 +527,42 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
         }
 
         // The stored question keeps only the content hash, so the raw params/outcomes go in the event.
+        _emitNewQuestion(a, questionId, arbitrator, minBond);
+        return questionId;
+    }
+
+    function _emitNewQuestion(AskQuestionArgs calldata a, bytes32 questionId, address arbitrator, uint256 minBond)
+        internal
+    {
         emit LogNewQuestion(
             questionId,
             msg.sender,
             a.templateId,
-            params,
-            outcomes,
-            a.arbitrator,
+            a.params,
+            a.outcomes,
+            arbitrator,
             a.timeout,
-            a.minBond,
+            minBond,
             a.openingTs,
             a.nonce,
             block.timestamp
         );
-        return questionId;
+        // Asker-supplied fields (committed in the content hash) travel in their own event so the main
+        // one stays a fixed shape; emitted only when at least one is set.
+        if (bytes(a.description).length != 0 || bytes(a.category).length != 0 || bytes(a.lang).length != 0) {
+            emit LogNewQuestionMetadata(questionId, a.description, a.category, a.lang);
+        }
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function createTemplateAndAskQuestion(
-        Template memory template,
-        string[] memory params,
-        string[] memory outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce
-    )
+    function askQuestionERC20(AskQuestionArgs calldata args, uint256 tokens)
         public
         returns (
             // stateNotCreated is enforced by the internal _askQuestion
             bytes32
         )
     {
-        uint256 templateId = createTemplate(template);
-        return
-            _createQuestion(NewQuestionArgs(templateId, arbitrator, timeout, openingTs, nonce, 0, 0), params, outcomes);
-    }
-
-    /// @inheritdoc IRealityETHCore_ERC20
-    function askQuestion(
-        uint256 templateId,
-        string[] memory params,
-        string[] memory outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce
-    )
-        public
-        returns (
-            // stateNotCreated is enforced by the internal _askQuestion
-            bytes32
-        )
-    {
-        return
-            _createQuestion(NewQuestionArgs(templateId, arbitrator, timeout, openingTs, nonce, 0, 0), params, outcomes);
-    }
-
-    /// @inheritdoc IRealityETHCore_ERC20
-    function askQuestionERC20(
-        uint256 templateId,
-        string[] memory params,
-        string[] memory outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce,
-        uint256 tokens
-    )
-        public
-        returns (
-            // stateNotCreated is enforced by the internal _askQuestion
-            bytes32
-        )
-    {
-        bytes32 questionId = _createQuestion(
-            NewQuestionArgs(templateId, arbitrator, timeout, openingTs, nonce, 0, tokens), params, outcomes
-        );
-        _deductTokensOrRevert(tokens);
-        return questionId;
-    }
-
-    /// @inheritdoc IRealityETHCore_ERC20
-    function askQuestionWithMinBondERC20(
-        uint256 templateId,
-        string[] memory params,
-        string[] memory outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce,
-        uint256 minBond,
-        uint256 tokens
-    )
-        public
-        returns (
-            // stateNotCreated is enforced by the internal _askQuestion
-            bytes32
-        )
-    {
-        bytes32 questionId = _createQuestion(
-            NewQuestionArgs(templateId, arbitrator, timeout, openingTs, nonce, minBond, tokens), params, outcomes
-        );
+        bytes32 questionId = _createQuestion(args, tokens);
         _deductTokensOrRevert(tokens);
         return questionId;
     }
@@ -920,54 +875,40 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function reopenQuestionERC20(
-        uint256 templateId,
-        string[] memory params,
-        string[] memory outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce,
-        uint256 minBond,
-        bytes32 reopensQuestionId,
-        uint256 tokens
-    )
+    function reopenQuestionERC20(AskQuestionArgs calldata args, bytes32 reopensQuestionId, uint256 tokens)
         public
         returns (
             // stateNotCreated is enforced by the internal _askQuestion
             bytes32
         )
     {
-        // Pack the scalar inputs up front and reference only `a.*` afterwards, so the individual
-        // parameter stack slots can be freed (keeps this 10-parameter function under the stack limit).
-        NewQuestionArgs memory a = NewQuestionArgs(templateId, arbitrator, timeout, openingTs, nonce, minBond, tokens);
-
         if (!isSettledTooSoon(reopensQuestionId)) revert YouCanOnlyReopenQuestionsThatResolvedAsSettledTooSoon();
 
-        bytes32 contentHash = keccak256(abi.encode(a.templateId, a.openingTs, params, outcomes));
+        bytes32 contentHash = _contentHash(
+            args.templateId, args.openingTs, args.params, args.outcomes, args.description, args.category, args.lang
+        );
 
         // A reopening must exactly match the original question, except for the nonce and the creator.
         // The raw comparisons are correct because the contentHash match pins the same templateId, hence the
         // same template defaults, so stored-vs-supplied raw values agree iff the effective values agree.
         if (contentHash != _questions[reopensQuestionId].contentHash) revert ContentHashMismatch();
-        if (a.arbitrator != _questions[reopensQuestionId].arbitrator) revert ArbitratorMismatch();
-        if (a.timeout != _questions[reopensQuestionId].timeout) revert TimeoutMismatch();
-        if (a.openingTs != _questions[reopensQuestionId].openingTs) revert OpeningTsMismatch();
-        if (a.minBond != _questions[reopensQuestionId].minBond) revert MinBondMismatch();
+        if (args.arbitrator != _questions[reopensQuestionId].arbitrator) revert ArbitratorMismatch();
+        if (args.timeout != _questions[reopensQuestionId].timeout) revert TimeoutMismatch();
+        if (args.openingTs != _questions[reopensQuestionId].openingTs) revert OpeningTsMismatch();
+        if (args.minBond != _questions[reopensQuestionId].minBond) revert MinBondMismatch();
 
         // If the the question was itself reopening some previous question, you'll have to re-reopen the previous question first.
         // This ensures the bounty can be passed on to the next attempt of the original question.
         if (reopenerQuestions[reopensQuestionId]) revert QuestionIsAlreadyReopeningAPreviousQuestion();
 
-        bytes32 questionId = _createQuestion(a, params, outcomes);
+        bytes32 questionId = _createQuestion(args, tokens);
         _recordReopening(questionId, reopensQuestionId);
-        _deductTokensOrRevert(a.tokens);
+        _deductTokensOrRevert(tokens);
         return questionId;
     }
 
     // Link a reopening to the question it replaces and move the bounty across (handling the case where the
-    // prior reopening was itself settled too soon). Split out of reopenQuestionERC20 to keep that
-    // (10-parameter) function under the legacy stack limit.
+    // prior reopening was itself settled too soon).
     function _recordReopening(bytes32 questionId, bytes32 reopensQuestionId) internal {
         // Normally the bounty comes from the question being reopened.
         bytes32 takeBountyFromQuestionId = reopensQuestionId;

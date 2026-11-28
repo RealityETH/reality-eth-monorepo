@@ -13,6 +13,26 @@ enum AnswerType {
     Assertion // 6 — "boolean with no no": the only substantive answer is 1 (plus invalid/too-soon)
 }
 
+/// @notice All inputs for asking (or reopening) a question, passed as one struct.
+/// @dev A single struct param keeps the ask/reopen functions well under the legacy (no-via_ir) stack
+/// limit and lets callers pass named fields. The text fields are grouped first ("what the question
+/// is"), then the governance/economic fields. description/category/lang are asker-supplied free text
+/// for template fields that are enabled but not preset (has* true, stored string empty); an empty
+/// string means "not supplied" and such a field must be left empty unless the template invites it.
+struct AskQuestionArgs {
+    uint256 templateId;
+    string[] params; // one entry per interpolation slot in the template title
+    string[] outcomes; // SingleSelect/MultipleSelect only; empty otherwise
+    string description;
+    string category;
+    string lang;
+    address arbitrator;
+    uint32 timeout;
+    uint32 openingTs;
+    uint256 nonce;
+    uint256 minBond;
+}
+
 /// @notice One tier of a template's bond schedule. As an answer's bond rises past each tier's
 /// threshold, that tier's timeout multiplier and extra-fee take effect. See the contract for how the
 /// implicit first tier [100, 100, 0] (at minBond) and the per-tier rules are applied.

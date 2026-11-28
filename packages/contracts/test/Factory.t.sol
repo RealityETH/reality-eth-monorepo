@@ -6,7 +6,7 @@ import {RealityETH_ERC20_v4_0} from "../src/RealityETH_ERC20-4.0.sol";
 import {RealityETH_ERC20_Factory} from "../src/RealityETH_ERC20_Factory.sol";
 import {IRealityETH_ERC20} from "../src/interfaces/IRealityETH_ERC20.sol";
 import {IERC20} from "../src/interfaces/IERC20.sol";
-import {AnswerType} from "../src/RealityETHTypes.sol";
+import {AnswerType, AskQuestionArgs} from "../src/RealityETHTypes.sol";
 import {MockERC20} from "./mocks/MockERC20.sol";
 
 interface IFactoryCreate {
@@ -77,7 +77,8 @@ contract FactoryTest is Test {
 
         string[] memory params = new string[](1);
         params[0] = "q";
-        bytes32 qid = inst.askQuestionERC20(0, params, new string[](0), address(0), 30, 0, 0, 0);
+        bytes32 qid =
+            inst.askQuestionERC20(AskQuestionArgs(0, params, new string[](0), "", "", "", address(0), 30, 0, 0, 0), 0);
         assertTrue(qid != bytes32(0), "question created on clone");
     }
 

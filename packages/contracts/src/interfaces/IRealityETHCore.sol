@@ -4,7 +4,7 @@ pragma solidity ^0.8.4;
 
 import {IBalanceHolder} from "./IBalanceHolder.sol";
 import {IRealityETHErrors} from "./IRealityETHErrors.sol";
-import {AnswerType, Template, BondTier} from "../RealityETHTypes.sol";
+import {AnswerType, Template, BondTier, AskQuestionArgs} from "../RealityETHTypes.sol";
 
 /* solhint-disable func-name-mixedcase */
 
@@ -35,6 +35,13 @@ interface IRealityETHCore is IBalanceHolder, IRealityETHErrors {
         uint256 nonce,
         uint256 created
     );
+    /// @notice Asker-supplied description/category/lang for a new question, when the template enables
+    /// but does not preset them. Committed in the question's content hash; emitted only when non-empty.
+    /// @param questionId The ID of the question
+    /// @param description The asker-supplied description (empty if not supplied)
+    /// @param category The asker-supplied category (empty if not supplied)
+    /// @param lang The asker-supplied language (empty if not supplied)
+    event LogNewQuestionMetadata(bytes32 indexed questionId, string description, string category, string lang);
     event LogNewTemplate(uint256 indexed templateId, address indexed user);
     event LogBondTierFeePaid(bytes32 indexed questionId, address indexed arbitrator, uint256 fee);
     event LogNotifyOfArbitrationRequest(bytes32 indexed questionId, address indexed user);
@@ -200,86 +207,22 @@ interface IRealityETHCore is IBalanceHolder, IRealityETHErrors {
     function submitAnswerByArbitrator(bytes32 questionId, bytes32 answer, address answerer) external;
     /// @notice Ask a new question and return the ID
     /// @dev The question stores only a content hash on-chain; raw params/outcomes go in the LogNewQuestion event. The template itself is stored on-chain (templateRegistry).
-    /// @param templateId The ID number of the template the question will use
-    /// @param params The parameters interpolated into the template's title parts to form the question
-    /// @param arbitrator The arbitration contract that will have the final word on the answer if there is a dispute
-    /// @param timeout How long the contract should wait after the answer is changed before finalizing on that answer
-    /// @param openingTs If set, the earliest time it should be possible to answer the question.
-    /// @param nonce A user-specified nonce used in the question ID. Change it to repeat a question.
+    /// @param args The question inputs (see AskQuestionArgs): template, params/outcomes, arbitrator, timeout,
+    /// openingTs, nonce, minBond, and asker-supplied description/category/lang. The three text fields must be
+    /// empty for a template field that is preset or unused, and are committed in the content hash when set.
     /// @return The ID of the newly-created question, created deterministically.
-    function askQuestion(
-        uint256 templateId,
-        string[] calldata params,
-        string[] calldata outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce
-    ) external payable returns (bytes32);
-    /// @notice Ask a new question and return the ID
-    /// @dev The question stores only a content hash on-chain; raw params/outcomes go in the LogNewQuestion event. The template itself is stored on-chain (templateRegistry).
-    /// @param templateId The ID number of the template the question will use
-    /// @param params The parameters interpolated into the template's title parts to form the question
-    /// @param arbitrator The arbitration contract that will have the final word on the answer if there is a dispute
-    /// @param timeout How long the contract should wait after the answer is changed before finalizing on that answer
-    /// @param openingTs If set, the earliest time it should be possible to answer the question.
-    /// @param nonce A user-specified nonce used in the question ID. Change it to repeat a question.
-    /// @param minBond The minimum bond that may be used for an answer.
-    /// @return The ID of the newly-created question, created deterministically.
-    function askQuestionWithMinBond(
-        uint256 templateId,
-        string[] calldata params,
-        string[] calldata outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce,
-        uint256 minBond
-    ) external payable returns (bytes32);
-    /// @notice Create a new reusable template and use it to ask a question
-    /// @dev The question stores only a content hash on-chain; raw params/outcomes go in the LogNewQuestion event. The template itself is stored on-chain (templateRegistry).
-    /// @param template The structured template content
-    /// @param params The parameters interpolated into the template's title parts to form the question
-    /// @param arbitrator The arbitration contract that will have the final word on the answer if there is a dispute
-    /// @param timeout How long the contract should wait after the answer is changed before finalizing on that answer
-    /// @param openingTs If set, the earliest time it should be possible to answer the question.
-    /// @param nonce A user-specified nonce used in the question ID. Change it to repeat a question.
-    /// @return The ID of the newly-created question, created deterministically.
-    function createTemplateAndAskQuestion(
-        Template calldata template,
-        string[] calldata params,
-        string[] calldata outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce
-    ) external payable returns (bytes32);
+    function askQuestion(AskQuestionArgs calldata args) external payable returns (bytes32);
     /// @notice Add funds to the bounty for a question
     /// @dev Add bounty funds after the initial question creation. Can be done any time until the question is finalized.
     /// @param questionId The ID of the question you wish to fund
     function fundAnswerBounty(bytes32 questionId) external payable;
     /// @notice Asks a new question reopening a previously-asked question that was settled too soon
     /// @dev A special version of askQuestion() that replaces a previous question that was settled too soon
-    /// @param templateId The ID number of the template the question will use
-    /// @param params The parameters interpolated into the template's title parts to form the question
-    /// @param arbitrator The arbitration contract that will have the final word on the answer if there is a dispute
-    /// @param timeout How long the contract should wait after the answer is changed before finalizing on that answer
-    /// @param openingTs If set, the earliest time it should be possible to answer the question.
-    /// @param nonce A user-specified nonce used in the question ID. Change it to repeat a question.
-    /// @param minBond The minimum bond that can be used to provide the first answer.
+    /// @param args The question inputs (see AskQuestionArgs); must match the reopened question exactly except
+    /// for the nonce and the creator.
     /// @param reopensQuestionId The ID of the question this reopens
     /// @return The ID of the newly-created question, created deterministically.
-    function reopenQuestion(
-        uint256 templateId,
-        string[] calldata params,
-        string[] calldata outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce,
-        uint256 minBond,
-        bytes32 reopensQuestionId
-    ) external payable returns (bytes32);
+    function reopenQuestion(AskQuestionArgs calldata args, bytes32 reopensQuestionId) external payable returns (bytes32);
     /// @notice Submit an answer for a question.
     /// @dev Adds the answer to the history and updates the current "best" answer.
     /// @param questionId The ID of the question

@@ -5,7 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {RealityETH_ERC20_v4_0} from "../src/RealityETH_ERC20-4.0.sol";
 import {IERC20} from "../src/interfaces/IERC20.sol";
 import {IRealityETHErrors} from "../src/interfaces/IRealityETHErrors.sol";
-import {AnswerType, Template, BondTier} from "../src/RealityETHTypes.sol";
+import {AnswerType, Template, BondTier, AskQuestionArgs} from "../src/RealityETHTypes.sol";
 import {MockERC20} from "./mocks/MockERC20.sol";
 
 /// Bond-tier tests for the ERC20 core (mirrors V4BondTiers.t.sol). `tokens` is the total value sent;
@@ -62,7 +62,8 @@ contract V4BondTiersERC20Test is Test {
 
     function test_bond_tiers_scale_timeout_and_fee() public {
         uint256 id = rc.createTemplate(_uintTemplate(MIN_BOND), _bondTiers());
-        bytes32 qid = rc.askQuestion(id, _one("Price?"), _none(), arb, TIMEOUT, 0, 0);
+        bytes32 qid =
+            rc.askQuestionERC20(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0), 0);
         uint256 t0 = block.timestamp;
 
         rc.submitAnswerERC20(qid, bytes32(uint256(42)), 0, MIN_BOND); // 100% -> base
@@ -83,7 +84,8 @@ contract V4BondTiersERC20Test is Test {
 
     function test_no_bond_tiers_unchanged() public {
         uint256 id = rc.createTemplate(_uintTemplate(MIN_BOND));
-        bytes32 qid = rc.askQuestion(id, _one("Price?"), _none(), arb, TIMEOUT, 0, 0);
+        bytes32 qid =
+            rc.askQuestionERC20(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0), 0);
         uint256 t0 = block.timestamp;
         rc.submitAnswerERC20(qid, bytes32(uint256(1)), 0, 5000);
         assertEq(rc.questions(qid).bond, 5000, "bond == value");
@@ -98,7 +100,7 @@ contract V4BondTiersERC20Test is Test {
         );
         uint256 id = rc.createTemplate(t, _bondTiers());
         vm.expectRevert(IRealityETHErrors.MinBondRequiredForBondTiers.selector);
-        rc.askQuestion(id, _one("Price?"), _none(), arb, TIMEOUT, 0, 0);
+        rc.askQuestionERC20(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0), 0);
     }
 
     function test_bond_tiers_validation_rejects_bad() public {

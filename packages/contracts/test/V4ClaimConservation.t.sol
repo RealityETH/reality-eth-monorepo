@@ -3,7 +3,7 @@ pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
 import {RealityETH_v4_0} from "../src/RealityETH-4.0.sol";
-import {AnswerType, Template} from "../src/RealityETHTypes.sol";
+import {AnswerType, Template, AskQuestionArgs} from "../src/RealityETHTypes.sol";
 
 /// Stateful value-conservation invariant that exercises the full question lifecycle INCLUDING
 /// finalize + claim (see V4_SPEC_AND_INVARIANTS.md §9 G-1, §6 F-1). Unlike V4Conservation, this
@@ -50,7 +50,11 @@ contract ClaimConservationHandler is Test {
         uint256 b = bound(uint256(bounty), 0, CAP);
         if (b > a.balance) return;
         vm.prank(a);
-        try rc.askQuestion{value: b}(tid, _one("Q"), _none(), ARB, 30, 0, nonce++) returns (bytes32 qid) {
+        try rc.askQuestion{value: b}(
+            AskQuestionArgs(tid, _one("Q"), _none(), "", "", "", ARB, 30, 0, nonce++, 0)
+        ) returns (
+            bytes32 qid
+        ) {
             ghostIn += b;
             qids.push(qid);
         } catch {}
