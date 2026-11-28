@@ -221,7 +221,7 @@ Applied to the *derived* bond (not the raw value):
 | V-1 | answer always valid (incl. arbitrator) | `V4Template*` + (arbitrator case) | **test TODO** |
 | F-1 | claim-fee → treasury conserved | `BondClaim::test_claim_fee_conserved_to_treasury` | ✓ (both cores) |
 | F-2,3 | tier-fee conserved / no burn unless 0x0 | `V4Conservation*`, `V4BondTiers*` | ✓ |
-| G-1 | value conservation | `V4Conservation` (ETH), `V4ConservationERC20` (tokens) | invariant ✓ (claim/F-1 still TODO) |
+| G-1 | value conservation | `V4Conservation` (ETH), `V4ConservationERC20` (tokens), `V4ClaimConservation` (ETH, incl. finalize+claim) | invariant ✓ (ERC20 claim-fuzz still TODO) |
 | E-1..3 | ERC20 init / CEI | `Factory`, `ReentrancyERC20`, `V4ConservationERC20` (pull path) | partial |
 
 Next step (#2 of the assurance plan): encode B-1/B-3/B-4/B-6, F-1..3 and G-1 as Foundry `invariant_*`
