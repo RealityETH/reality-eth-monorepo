@@ -4,7 +4,8 @@ pragma solidity ^0.8.20;
 import {Test} from "forge-std/Test.sol";
 import {RealityETH_v4_0} from "../src/RealityETH-4.0.sol";
 import {IRealityETHErrors} from "../src/interfaces/IRealityETHErrors.sol";
-import {AnswerType, Template} from "../src/RealityETHTypes.sol";
+import {AnswerType, Template, AskQuestionArgs} from "../src/RealityETHTypes.sol";
+import {Vm} from "forge-std/Vm.sol";
 
 /// New-ABI tests for the v4 structured template system: createTemplate(Template),
 /// string[] params, ask-time string[] outcomes, and on-chain answer validation.
@@ -36,6 +37,21 @@ contract V4TemplateTest is Test {
         a[0] = "Red";
         a[1] = "Green";
         a[2] = "Blue";
+    }
+
+    // Ask with no minBond and no asker-supplied metadata (the common case in these tests).
+    function _ask(
+        uint256 templateId,
+        string[] memory params,
+        string[] memory outcomes,
+        address arbitrator,
+        uint32 timeout,
+        uint32 openingTs,
+        uint256 nonce
+    ) internal returns (bytes32) {
+        return rc.askQuestion(
+            AskQuestionArgs(templateId, params, outcomes, "", "", "", arbitrator, timeout, openingTs, nonce, 0)
+        );
     }
 
     function _selectTemplate(AnswerType at, string[] memory presetOutcomes) internal pure returns (Template memory) {
@@ -89,7 +105,7 @@ contract V4TemplateTest is Test {
     // ---- asking -------------------------------------------------------------
 
     function test_ask_stores_template_and_block() public {
-        bytes32 qid = rc.askQuestion(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
         assertEq(uint256(rc.questions(qid).templateId), 0);
         assertEq(uint256(rc.questions(qid).createdBlock), block.number);
         assertEq(uint256(rc.questions(qid).outcomeCount), 0);
@@ -97,7 +113,7 @@ contract V4TemplateTest is Test {
 
     function test_ask_unknown_template_reverts() public {
         vm.expectRevert(IRealityETHErrors.TemplateMustExist.selector);
-        rc.askQuestion(99, _one("Nope"), _none(), arb, 30, 0, 0);
+        _ask(99, _one("Nope"), _none(), arb, 30, 0, 0);
     }
 
     // a title with two interpolation slots: ["Will ", "", " beat ", "", "?"]
@@ -116,33 +132,33 @@ contract V4TemplateTest is Test {
     function test_params_must_match_title_slots() public {
         // default template 0 (bool) has a single slot: 0 or 2 params is rejected, 1 is accepted.
         vm.expectRevert(IRealityETHErrors.ParamsLengthMismatch.selector);
-        rc.askQuestion(0, _none(), _none(), arb, 30, 0, 0);
+        _ask(0, _none(), _none(), arb, 30, 0, 0);
 
         string[] memory two = new string[](2);
         two[0] = "Alice";
         two[1] = "Bob";
         vm.expectRevert(IRealityETHErrors.ParamsLengthMismatch.selector);
-        rc.askQuestion(0, two, _none(), arb, 30, 0, 0);
+        _ask(0, two, _none(), arb, 30, 0, 0);
 
         // a two-slot template needs exactly two params.
         uint256 id = rc.createTemplate(_twoSlotTemplate());
-        bytes32 qid = rc.askQuestion(id, two, _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(id, two, _none(), arb, 30, 0, 0);
         assertTrue(qid != bytes32(0));
         vm.expectRevert(IRealityETHErrors.ParamsLengthMismatch.selector);
-        rc.askQuestion(id, _one("Alice"), _none(), arb, 30, 0, 0);
+        _ask(id, _one("Alice"), _none(), arb, 30, 0, 0);
     }
 
     // ---- answer validation --------------------------------------------------
 
     function test_bool_answer_validation() public {
-        bytes32 qid = rc.askQuestion(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
         rc.submitAnswer{value: 1}(qid, bytes32(uint256(1)), 0); // in-range
         vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
         rc.submitAnswer{value: 2}(qid, bytes32(uint256(2)), 0); // out of {0,1}
     }
 
     function test_invalid_and_too_soon_allowed_on_default() public {
-        bytes32 qid = rc.askQuestion(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
         rc.submitAnswer{value: 1}(qid, INVALID, 0); // always acceptable
         // bool default has hasAnsweredTooSoon = true, so the too-soon sentinel is accepted
         rc.submitAnswer{value: 2}(qid, TOO_SOON, 0);
@@ -152,7 +168,7 @@ contract V4TemplateTest is Test {
     function test_too_soon_banned_when_template_opts_out() public {
         // a custom template with hasAnsweredTooSoon = false still bans the sentinel
         uint256 id = rc.createTemplate(_selectTemplate(AnswerType.Bool, _none()));
-        bytes32 qid = rc.askQuestion(id, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Will it rain?"), _none(), arb, 30, 0, 0);
         vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
         rc.submitAnswer{value: 1}(qid, TOO_SOON, 0);
     }
@@ -160,7 +176,7 @@ contract V4TemplateTest is Test {
     // outcomes supplied at ask time
     function test_single_select_ask_time_outcomes() public {
         uint256 id = rc.createTemplate(_selectTemplate(AnswerType.SingleSelect, _none()));
-        bytes32 qid = rc.askQuestion(id, _one("Favourite colour?"), _rgb(), arb, 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Favourite colour?"), _rgb(), arb, 30, 0, 0);
         assertEq(uint256(rc.questions(qid).outcomeCount), 3);
         rc.submitAnswer{value: 1}(qid, bytes32(uint256(2)), 0); // index 2 = Blue
         vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
@@ -170,7 +186,7 @@ contract V4TemplateTest is Test {
     // outcomes preset in the template (gas-saving default), asker passes none
     function test_single_select_template_default_outcomes() public {
         uint256 id = rc.createTemplate(_selectTemplate(AnswerType.SingleSelect, _rgb()));
-        bytes32 qid = rc.askQuestion(id, _one("Favourite colour?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Favourite colour?"), _none(), arb, 30, 0, 0);
         assertEq(uint256(rc.questions(qid).outcomeCount), 3);
         rc.submitAnswer{value: 1}(qid, bytes32(uint256(0)), 0); // Red
         vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
@@ -181,7 +197,7 @@ contract V4TemplateTest is Test {
 
     function test_assertion_answer_validation() public {
         uint256 id = rc.createTemplate(_assertionTemplate(false));
-        bytes32 qid = rc.askQuestion(id, _one("Did it happen?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Did it happen?"), _none(), arb, 30, 0, 0);
         // 0 ("no") is not a valid answer
         vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
         rc.submitAnswer{value: 1}(qid, bytes32(uint256(0)), 0);
@@ -198,12 +214,12 @@ contract V4TemplateTest is Test {
     function test_assertion_too_soon_gated() public {
         // too-soon off: the sentinel is banned
         uint256 off = rc.createTemplate(_assertionTemplate(false));
-        bytes32 qoff = rc.askQuestion(off, _one("Did it happen?"), _none(), arb, 30, 0, 0);
+        bytes32 qoff = _ask(off, _one("Did it happen?"), _none(), arb, 30, 0, 0);
         vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
         rc.submitAnswer{value: 1}(qoff, TOO_SOON, 0);
         // too-soon on: the sentinel is accepted
         uint256 on = rc.createTemplate(_assertionTemplate(true));
-        bytes32 qon = rc.askQuestion(on, _one("Did it happen?"), _none(), arb, 30, 0, 0);
+        bytes32 qon = _ask(on, _one("Did it happen?"), _none(), arb, 30, 0, 0);
         rc.submitAnswer{value: 1}(qon, TOO_SOON, 0);
     }
 
@@ -211,19 +227,19 @@ contract V4TemplateTest is Test {
 
     function test_ask_outcomes_rejected_for_nonselect() public {
         vm.expectRevert(IRealityETHErrors.OutcomesInvalid.selector);
-        rc.askQuestion(0, _one("Will it rain?"), _rgb(), arb, 30, 0, 0); // bool + outcomes
+        _ask(0, _one("Will it rain?"), _rgb(), arb, 30, 0, 0); // bool + outcomes
     }
 
     function test_ask_outcomes_required_for_select() public {
         uint256 id = rc.createTemplate(_selectTemplate(AnswerType.SingleSelect, _none()));
         vm.expectRevert(IRealityETHErrors.OutcomesInvalid.selector);
-        rc.askQuestion(id, _one("Colour?"), _none(), arb, 30, 0, 0); // select, none supplied, none preset
+        _ask(id, _one("Colour?"), _none(), arb, 30, 0, 0); // select, none supplied, none preset
     }
 
     function test_ask_outcomes_rejected_when_template_presets() public {
         uint256 id = rc.createTemplate(_selectTemplate(AnswerType.SingleSelect, _rgb()));
         vm.expectRevert(IRealityETHErrors.OutcomesInvalid.selector);
-        rc.askQuestion(id, _one("Colour?"), _rgb(), arb, 30, 0, 0); // can't supply when preset
+        _ask(id, _one("Colour?"), _rgb(), arb, 30, 0, 0); // can't supply when preset
     }
 
     // ---- template validation ------------------------------------------------
@@ -354,14 +370,14 @@ contract V4TemplateTest is Test {
 
     function test_arbitrator_from_template_not_stored() public {
         uint256 id = rc.createTemplate(_boolTemplate(true, arb, false, 0));
-        bytes32 qid = rc.askQuestion(id, _one("Q?"), _none(), address(0), 30, 0, 0); // inherit arbitrator
+        bytes32 qid = _ask(id, _one("Q?"), _none(), address(0), 30, 0, 0); // inherit arbitrator
         assertEq(rc.getArbitrator(qid), arb); // effective = template's
         assertEq(rc.questions(qid).arbitrator, address(0)); // per-question slot left unwritten
     }
 
     function test_arbitrator_from_template_authorizes() public {
         uint256 id = rc.createTemplate(_boolTemplate(true, arb, false, 0));
-        bytes32 qid = rc.askQuestion(id, _one("Q?"), _none(), address(0), 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Q?"), _none(), address(0), 30, 0, 0);
         rc.submitAnswer{value: 1}(qid, bytes32(uint256(1)), 0);
         // onlyArbitrator resolves via the template, so the template arbitrator can drive arbitration
         vm.prank(arb);
@@ -373,7 +389,7 @@ contract V4TemplateTest is Test {
 
     function test_arbitrator_asker_supplied_is_stored() public {
         uint256 id = rc.createTemplate(_boolTemplate(false, address(0), false, 0)); // template leaves it open
-        bytes32 qid = rc.askQuestion(id, _one("Q?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Q?"), _none(), arb, 30, 0, 0);
         assertEq(rc.getArbitrator(qid), arb);
         assertEq(rc.questions(qid).arbitrator, arb); // stored per-question
     }
@@ -381,14 +397,14 @@ contract V4TemplateTest is Test {
     function test_arbitrator_override_conflict_reverts() public {
         uint256 id = rc.createTemplate(_boolTemplate(true, arb, false, 0));
         vm.expectRevert(IRealityETHErrors.OverrideNotAllowed.selector);
-        rc.askQuestion(id, _one("Q?"), _none(), address(0xBEEF), 30, 0, 0); // can't override a fixed arbitrator
+        _ask(id, _one("Q?"), _none(), address(0xBEEF), 30, 0, 0); // can't override a fixed arbitrator
     }
 
     // ---- minBond: template default vs ask-time override ---------------------
 
     function test_minbond_from_template_enforced_not_stored() public {
         uint256 id = rc.createTemplate(_boolTemplate(true, arb, true, 1000));
-        bytes32 qid = rc.askQuestion(id, _one("Q?"), _none(), address(0), 30, 0, 0); // inherit minBond
+        bytes32 qid = _ask(id, _one("Q?"), _none(), address(0), 30, 0, 0); // inherit minBond
         assertEq(rc.getMinBond(qid), 1000); // effective = template's
         assertEq(rc.questions(qid).minBond, 0); // per-question slot left unwritten
         // the template minBond is enforced on the first answer
@@ -400,7 +416,7 @@ contract V4TemplateTest is Test {
     function test_minbond_override_conflict_reverts() public {
         uint256 id = rc.createTemplate(_boolTemplate(true, arb, true, 1000));
         vm.expectRevert(IRealityETHErrors.OverrideNotAllowed.selector);
-        rc.askQuestionWithMinBond(id, _one("Q?"), _none(), address(0), 30, 0, 0, 5); // can't override a fixed minBond
+        rc.askQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", address(0), 30, 0, 0, 5)); // can't override a fixed minBond
     }
 
     // the flags let a template FIX a field to zero (which plain 0=inherit could not express)
@@ -409,8 +425,8 @@ contract V4TemplateTest is Test {
         // arbitratorFromTemplate = true with arbitrator == address(0): "no arbitrator, and nobody may add one"
         uint256 id = rc.createTemplate(_boolTemplate(true, address(0), false, 0));
         vm.expectRevert(IRealityETHErrors.OverrideNotAllowed.selector);
-        rc.askQuestion(id, _one("Q?"), _none(), arb, 30, 0, 0); // asker may not supply one
-        bytes32 qid = rc.askQuestion(id, _one("Q?"), _none(), address(0), 30, 0, 0);
+        _ask(id, _one("Q?"), _none(), arb, 30, 0, 0); // asker may not supply one
+        bytes32 qid = _ask(id, _one("Q?"), _none(), address(0), 30, 0, 0);
         assertEq(rc.getArbitrator(qid), address(0));
     }
 
@@ -418,8 +434,63 @@ contract V4TemplateTest is Test {
         // minBondFromTemplate = true with minBond == 0: "no minimum bond, and the asker may not set one"
         uint256 id = rc.createTemplate(_boolTemplate(false, arb, true, 0));
         vm.expectRevert(IRealityETHErrors.OverrideNotAllowed.selector);
-        rc.askQuestionWithMinBond(id, _one("Q?"), _none(), arb, 30, 0, 0, 5); // asker may not set a minimum
-        bytes32 qid = rc.askQuestion(id, _one("Q?"), _none(), arb, 30, 0, 0);
+        rc.askQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", arb, 30, 0, 0, 5)); // asker may not set a minimum
+        bytes32 qid = _ask(id, _one("Q?"), _none(), arb, 30, 0, 0);
         assertEq(rc.getMinBond(qid), 0);
+    }
+
+    // --- Asker-supplied description/category/lang (template tri-state: enabled but not preset) ---
+
+    event LogNewQuestionMetadata(bytes32 indexed questionId, string description, string category, string lang);
+
+    // A template that enables all three metadata fields but presets none, so the asker supplies them.
+    function _askerMetaTemplate() internal pure returns (Template memory) {
+        return Template(
+            AnswerType.Bool, 0, false, true, true, true, false, false, address(0), 0, _one(""), _none(), "", "", ""
+        );
+    }
+
+    function test_asker_metadata_committed_and_emitted() public {
+        uint256 id = rc.createTemplate(_askerMetaTemplate());
+        string[] memory params = _one("Will it rain?");
+        // questionId (topic1) is unknown ahead of time, so check the data only.
+        vm.expectEmit(false, false, false, true);
+        emit LogNewQuestionMetadata(bytes32(0), "A fuller description", "weather", "fr");
+        bytes32 qid = rc.askQuestion(
+            AskQuestionArgs(id, params, _none(), "A fuller description", "weather", "fr", arb, 30, 0, 0, 0)
+        );
+        bytes32 expected =
+            keccak256(abi.encode(id, uint32(0), params, _none(), "A fuller description", "weather", "fr"));
+        assertEq(rc.getContentHash(qid), expected, "asker metadata is committed in the content hash");
+    }
+
+    function test_asker_metadata_rejected_when_preset() public {
+        // The template presets a description, so the asker may not supply one too.
+        Template memory t = _askerMetaTemplate();
+        t.description = "fixed by the template";
+        uint256 id = rc.createTemplate(t);
+        vm.expectRevert(IRealityETHErrors.OverrideNotAllowed.selector);
+        rc.askQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "asker tries to override", "", "", arb, 30, 0, 0, 0));
+    }
+
+    function test_asker_metadata_rejected_when_field_unused() public {
+        // hasLang is false on this template, so supplying a language is rejected.
+        Template memory t = Template(
+            AnswerType.Bool, 0, false, true, false, false, false, false, address(0), 0, _one(""), _none(), "", "", ""
+        );
+        uint256 id = rc.createTemplate(t);
+        vm.expectRevert(IRealityETHErrors.OverrideNotAllowed.selector);
+        rc.askQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "en", arb, 30, 0, 0, 0));
+    }
+
+    function test_empty_metadata_emits_no_event() public {
+        uint256 id = rc.createTemplate(_askerMetaTemplate());
+        vm.recordLogs();
+        rc.askQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", arb, 30, 0, 0, 0));
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32 sig = keccak256("LogNewQuestionMetadata(bytes32,string,string,string)");
+        for (uint256 i = 0; i < logs.length; i++) {
+            assertTrue(logs[i].topics[0] != sig, "no metadata event when all fields are empty");
+        }
     }
 }

@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 import {Test} from "forge-std/Test.sol";
 import {RealityETH_v4_0} from "../src/RealityETH-4.0.sol";
 import {IRealityETHErrors} from "../src/interfaces/IRealityETHErrors.sol";
-import {AnswerType, Template, BondTier} from "../src/RealityETHTypes.sol";
+import {AnswerType, Template, BondTier, AskQuestionArgs} from "../src/RealityETHTypes.sol";
 
 /// Tests for the per-template bond tiers on the ETH core: tiered timeout scaling and the
 /// extra arbitrator fee (bond + fee derived from the value sent), plus validation guards.
@@ -58,7 +58,7 @@ contract V4BondTiersTest is Test {
 
     function _askWithBondTiers() internal returns (bytes32) {
         uint256 id = rc.createTemplate(_uintTemplate(), _bondTiers());
-        return rc.askQuestion(id, _one("Price?"), _none(), arb, TIMEOUT, 0, 0);
+        return rc.askQuestion(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0));
     }
 
     function test_bond_tiers_scale_timeout_and_fee() public {
@@ -89,7 +89,7 @@ contract V4BondTiersTest is Test {
     // No bond tiers => value is the bond, no fee, base timeout (unchanged behaviour).
     function test_no_bond_tiers_unchanged() public {
         uint256 id = rc.createTemplate(_uintTemplate());
-        bytes32 qid = rc.askQuestion(id, _one("Price?"), _none(), arb, TIMEOUT, 0, 0);
+        bytes32 qid = rc.askQuestion(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0));
         uint256 t0 = block.timestamp;
         rc.submitAnswer{value: 5000}(qid, bytes32(uint256(1)), 0);
         assertEq(rc.questions(qid).bond, 5000, "bond == value");
@@ -105,7 +105,7 @@ contract V4BondTiersTest is Test {
         );
         uint256 id = rc.createTemplate(t, _bondTiers());
         vm.expectRevert(IRealityETHErrors.MinBondRequiredForBondTiers.selector);
-        rc.askQuestion(id, _one("Price?"), _none(), arb, TIMEOUT, 0, 0); // minBond 0
+        rc.askQuestion(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0)); // minBond 0
     }
 
     // ---- tiers validation --------------------------------------------------
@@ -149,7 +149,7 @@ contract V4BondTiersTest is Test {
     // threshold and takes the remainder as the (partial) fee, so the fee ramps in instead of jumping.
     function test_value_in_gap_stays_in_lower_tier() public {
         uint256 id = rc.createTemplate(_uintTemplate(), _bondTiers());
-        bytes32 qid = rc.askQuestion(id, _one("Price?"), _none(), arb, TIMEOUT, 0, 0);
+        bytes32 qid = rc.askQuestion(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0));
         // 2100 clears the 200% threshold (2000) but can't cover its 10% fee (which needs 2200), so the
         // bond stays at the base tier's max (1999) with the base timeout, and the excess 101 is the fee.
         (uint256 bond, uint256 fee, uint256 timeoutPct, uint32 eff) = rc.getBondSettingsForValue(qid, 2100);
@@ -168,7 +168,7 @@ contract V4BondTiersTest is Test {
     // The recorded bond never decreases as the value rises (the plateau holds it flat, no downward jump).
     function test_bond_is_monotonic_across_threshold() public {
         uint256 id = rc.createTemplate(_uintTemplate(), _bondTiers());
-        bytes32 qid = rc.askQuestion(id, _one("Price?"), _none(), arb, TIMEOUT, 0, 0);
+        bytes32 qid = rc.askQuestion(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0));
         (uint256 b1,,,) = rc.getBondSettingsForValue(qid, 1999); // base, just below the threshold
         (uint256 b2,,,) = rc.getBondSettingsForValue(qid, 2000); // in the gap -> held at the lower tier's max
         (uint256 b3,,,) = rc.getBondSettingsForValue(qid, 2200); // enters the tier once its fee is covered
@@ -207,7 +207,8 @@ contract V4BondTiersTest is Test {
             c
         );
         // base timeout 100 days; x600 would be 60000 days, clamped to 365.
-        bytes32 qid = rc.askQuestion(id, _one("Q?"), _none(), arb, uint32(100 days), 0, 0);
+        bytes32 qid =
+            rc.askQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", arb, uint32(100 days), 0, 0, 0));
         uint256 t0 = block.timestamp;
         rc.submitAnswer{value: 2 * MIN_BOND}(qid, bytes32(uint256(1)), 0); // 200% -> the big-multiplier tier
         assertEq(uint256(rc.questions(qid).finalizeTs), t0 + 365 days, "clamped to one year");
@@ -216,7 +217,7 @@ contract V4BondTiersTest is Test {
     // getBondTiers returns the implicit base tier first, then the template's tiers.
     function test_get_bond_tiers_includes_implicit_base() public {
         uint256 id = rc.createTemplate(_uintTemplate(), _bondTiers());
-        bytes32 qid = rc.askQuestion(id, _one("Price?"), _none(), arb, TIMEOUT, 0, 0);
+        bytes32 qid = rc.askQuestion(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0));
         BondTier[] memory bl = rc.getBondTiers(qid);
         assertEq(bl.length, 3, "implicit base + 2 template tiers");
         assertEq(uint256(bl[0].bondThresholdPct), 100, "base threshold");
@@ -230,7 +231,7 @@ contract V4BondTiersTest is Test {
 
     function test_getters_template_and_bond_settings() public {
         uint256 id = rc.createTemplate(_uintTemplate(), _bondTiers());
-        bytes32 qid = rc.askQuestion(id, _one("Price?"), _none(), arb, TIMEOUT, 0, 0);
+        bytes32 qid = rc.askQuestion(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0));
 
         // getTemplateForQuestion resolves the question's template in one call
         assertEq(uint256(rc.getTemplateForQuestion(qid).answerType), uint256(AnswerType.Uint), "template type");
@@ -254,7 +255,7 @@ contract V4BondTiersTest is Test {
     // getAnswerFeeForBond: inverse of the split — the extra fee on top of a desired bond.
     function test_get_answer_fee_for_bond() public {
         uint256 id = rc.createTemplate(_uintTemplate(), _bondTiers());
-        bytes32 qid = rc.askQuestion(id, _one("Price?"), _none(), arb, TIMEOUT, 0, 0);
+        bytes32 qid = rc.askQuestion(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0));
 
         // a bond between minBond (100%) and the first threshold (200%) incurs no fee
         assertEq(rc.getAnswerFeeForBond(qid, 1500), 0, "no fee below first threshold");
@@ -276,7 +277,8 @@ contract V4BondTiersTest is Test {
         address treasury = address(0x7EA5);
         RealityETH_v4_0 rct = new RealityETH_v4_0(treasury);
         uint256 id = rct.createTemplate(_uintTemplate(), _bondTiers());
-        bytes32 qid = rct.askQuestion(id, _one("Price?"), _none(), address(0), TIMEOUT, 0, 0); // no arbitrator
+        bytes32 qid =
+            rct.askQuestion(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", address(0), TIMEOUT, 0, 0, 0)); // no arbitrator
         rct.submitAnswer{value: MIN_BOND}(qid, bytes32(uint256(1)), 0); // base tier, no fee
         rct.submitAnswer{value: 2200}(qid, bytes32(uint256(2)), 0); // 220% -> 10% fee -> bond 2000, fee 200
         assertEq(rct.questions(qid).bond, 2000, "derived bond");

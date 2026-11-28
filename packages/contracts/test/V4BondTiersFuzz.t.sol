@@ -3,7 +3,7 @@ pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
 import {RealityETH_v4_0} from "../src/RealityETH-4.0.sol";
-import {AnswerType, Template, BondTier} from "../src/RealityETHTypes.sol";
+import {AnswerType, Template, BondTier, AskQuestionArgs} from "../src/RealityETHTypes.sol";
 
 /// Property/fuzz tests for the bond-tier split math (see V4_SPEC_AND_INVARIANTS.md §4).
 /// Exercises getBondSettingsForValue / getAnswerFeeForBond (pure views over _applyBondTiers)
@@ -22,7 +22,7 @@ contract V4BondTiersFuzzTest is Test {
         rc = new RealityETH_v4_0(address(0));
         vm.deal(address(this), type(uint128).max);
         uint256 id = rc.createTemplate(_uintTemplate(), _bondTiers());
-        qid = rc.askQuestion(id, _one("Price?"), _none(), arb, TIMEOUT, 0, 0);
+        qid = rc.askQuestion(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0));
     }
 
     function _one(string memory s) internal pure returns (string[] memory a) {

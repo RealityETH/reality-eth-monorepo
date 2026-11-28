@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 import {Test} from "forge-std/Test.sol";
 import {RealityETH_ERC20_v4_0} from "../src/RealityETH_ERC20-4.0.sol";
 import {IERC20} from "../src/interfaces/IERC20.sol";
-import {AnswerType, Template} from "../src/RealityETHTypes.sol";
+import {AnswerType, Template, AskQuestionArgs} from "../src/RealityETHTypes.sol";
 import {MockERC20} from "./mocks/MockERC20.sol";
 
 /// ERC20 mirror of V4ClaimConservation: full lifecycle including finalize + claim, over the token
@@ -50,7 +50,11 @@ contract ClaimConservationERC20Handler is Test {
         address a = actors[actorSeed % 5];
         uint256 b = bound(uint256(bounty), 0, CAP);
         vm.prank(a);
-        try rc.askQuestionERC20(tid, _one("Q"), _none(), ARB, 30, 0, nonce++, b) returns (bytes32 qid) {
+        try rc.askQuestionERC20(
+            AskQuestionArgs(tid, _one("Q"), _none(), "", "", "", ARB, 30, 0, nonce++, 0), b
+        ) returns (
+            bytes32 qid
+        ) {
             qids.push(qid);
         } catch {}
     }

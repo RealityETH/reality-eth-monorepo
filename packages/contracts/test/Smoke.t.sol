@@ -3,7 +3,8 @@ pragma solidity ^0.8.20;
 
 import {RealityETHBase} from "./RealityETHBase.t.sol";
 import {IRealityETHCore} from "../src/interfaces/IRealityETHCore.sol";
-import {AnswerType, Template} from "../src/RealityETHTypes.sol";
+import {IRealityETHCore_ERC20} from "../src/interfaces/IRealityETHCore_ERC20.sol";
+import {AnswerType, Template, AskQuestionArgs} from "../src/RealityETHTypes.sol";
 
 /// Minimal proof that the parametrized bytecode-deploy harness works:
 /// deploy the committed creation bytecode for the selected version, then
@@ -45,10 +46,24 @@ contract SmokeTest is RealityETHBase {
                     )
                 );
             assertGt(templateId, 0, "template id should be > 0");
-            questionId = IRealityETHCore(address(rc))
-                .askQuestion(
-                    templateId, _v4Params("Is the sky blue?"), _v4NoOutcomes(), arbitrator, timeout, uint32(0), 0
-                );
+            // The ETH and ERC20 cores no longer share a token-less askQuestion selector: the ERC20 core
+            // only exposes askQuestionERC20(args, tokens) (tokens may be 0).
+            AskQuestionArgs memory a = AskQuestionArgs(
+                templateId,
+                _v4Params("Is the sky blue?"),
+                _v4NoOutcomes(),
+                "",
+                "",
+                "",
+                arbitrator,
+                timeout,
+                uint32(0),
+                0,
+                0
+            );
+            questionId = isERC20
+                ? IRealityETHCore_ERC20(address(rc)).askQuestionERC20(a, 0)
+                : IRealityETHCore(address(rc)).askQuestion(a);
         } else {
             templateId = rc.createTemplate('{"title": "%s", "type": "bool"}');
             assertGt(templateId, 0, "template id should be > 0");

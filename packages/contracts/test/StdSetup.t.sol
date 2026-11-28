@@ -6,6 +6,7 @@ import {MockArbitrator} from "./mocks/MockArbitrator.sol";
 import {MockERC20} from "./mocks/MockERC20.sol";
 import {IRealityETHCore} from "../src/interfaces/IRealityETHCore.sol";
 import {IRealityETHCore_ERC20} from "../src/interfaces/IRealityETHCore_ERC20.sol";
+import {AskQuestionArgs} from "../src/RealityETHTypes.sol";
 
 /// Standard fixture mirroring the Python `setUp`: an arbitrator with a 100-unit
 /// question fee, and one open question "my question" (template 0, timeout 30)
@@ -79,20 +80,38 @@ abstract contract RealityETHStd is RealityETHBase {
                 vm.prank(sender);
                 return IRealityETHCore_ERC20(address(rc))
                     .askQuestionERC20(
-                        _tid(templateId),
-                        _v4Params(question),
-                        _v4NoOutcomes(),
-                        arbitrator,
-                        timeout,
-                        openingTs,
-                        nonce,
+                        AskQuestionArgs(
+                            _tid(templateId),
+                            _v4Params(question),
+                            _v4NoOutcomes(),
+                            "",
+                            "",
+                            "",
+                            arbitrator,
+                            timeout,
+                            openingTs,
+                            nonce,
+                            0
+                        ),
                         bounty
                     );
             }
             vm.deal(sender, sender.balance + bounty);
             vm.prank(sender);
             return IRealityETHCore(address(rc)).askQuestion{value: bounty}(
-                _tid(templateId), _v4Params(question), _v4NoOutcomes(), arbitrator, timeout, openingTs, nonce
+                AskQuestionArgs(
+                    _tid(templateId),
+                    _v4Params(question),
+                    _v4NoOutcomes(),
+                    "",
+                    "",
+                    "",
+                    arbitrator,
+                    timeout,
+                    openingTs,
+                    nonce,
+                    0
+                )
             );
         }
         if (isERC20) {
@@ -121,22 +140,39 @@ abstract contract RealityETHStd is RealityETHBase {
                 _prepERC20(sender, bounty);
                 vm.prank(sender);
                 return IRealityETHCore_ERC20(address(rc))
-                    .askQuestionWithMinBondERC20(
-                        _tid(templateId),
-                        _v4Params(question),
-                        _v4NoOutcomes(),
-                        arbitrator,
-                        timeout,
-                        openingTs,
-                        nonce,
-                        minBond,
+                    .askQuestionERC20(
+                        AskQuestionArgs(
+                            _tid(templateId),
+                            _v4Params(question),
+                            _v4NoOutcomes(),
+                            "",
+                            "",
+                            "",
+                            arbitrator,
+                            timeout,
+                            openingTs,
+                            nonce,
+                            minBond
+                        ),
                         bounty
                     );
             }
             vm.deal(sender, sender.balance + bounty);
             vm.prank(sender);
-            return IRealityETHCore(address(rc)).askQuestionWithMinBond{value: bounty}(
-                _tid(templateId), _v4Params(question), _v4NoOutcomes(), arbitrator, timeout, openingTs, nonce, minBond
+            return IRealityETHCore(address(rc)).askQuestion{value: bounty}(
+                AskQuestionArgs(
+                    _tid(templateId),
+                    _v4Params(question),
+                    _v4NoOutcomes(),
+                    "",
+                    "",
+                    "",
+                    arbitrator,
+                    timeout,
+                    openingTs,
+                    nonce,
+                    minBond
+                )
             );
         }
         if (isERC20) {
@@ -172,14 +208,19 @@ abstract contract RealityETHStd is RealityETHBase {
                 vm.prank(sender);
                 return IRealityETHCore_ERC20(address(rc))
                     .reopenQuestionERC20(
-                        _tid(templateId),
-                        _v4Params(question),
-                        _v4NoOutcomes(),
-                        arbitrator,
-                        timeout,
-                        openingTs,
-                        nonce,
-                        minBond,
+                        AskQuestionArgs(
+                            _tid(templateId),
+                            _v4Params(question),
+                            _v4NoOutcomes(),
+                            "",
+                            "",
+                            "",
+                            arbitrator,
+                            timeout,
+                            openingTs,
+                            nonce,
+                            minBond
+                        ),
                         reopens,
                         bounty
                     );
@@ -187,14 +228,19 @@ abstract contract RealityETHStd is RealityETHBase {
             vm.deal(sender, sender.balance + bounty);
             vm.prank(sender);
             return IRealityETHCore(address(rc)).reopenQuestion{value: bounty}(
-                _tid(templateId),
-                _v4Params(question),
-                _v4NoOutcomes(),
-                arbitrator,
-                timeout,
-                openingTs,
-                nonce,
-                minBond,
+                AskQuestionArgs(
+                    _tid(templateId),
+                    _v4Params(question),
+                    _v4NoOutcomes(),
+                    "",
+                    "",
+                    "",
+                    arbitrator,
+                    timeout,
+                    openingTs,
+                    nonce,
+                    minBond
+                ),
                 reopens
             );
         }
@@ -289,13 +335,19 @@ abstract contract RealityETHStd is RealityETHBase {
                 vm.prank(sender);
                 IRealityETHCore_ERC20(address(rc))
                     .askQuestionERC20(
-                        _tid(templateId),
-                        _v4Params(question),
-                        _v4NoOutcomes(),
-                        arbitrator,
-                        timeout,
-                        openingTs,
-                        nonce,
+                        AskQuestionArgs(
+                            _tid(templateId),
+                            _v4Params(question),
+                            _v4NoOutcomes(),
+                            "",
+                            "",
+                            "",
+                            arbitrator,
+                            timeout,
+                            openingTs,
+                            nonce,
+                            0
+                        ),
                         bounty
                     );
             } else {
@@ -303,7 +355,19 @@ abstract contract RealityETHStd is RealityETHBase {
                 vm.expectRevert();
                 vm.prank(sender);
                 IRealityETHCore(address(rc)).askQuestion{value: bounty}(
-                    _tid(templateId), _v4Params(question), _v4NoOutcomes(), arbitrator, timeout, openingTs, nonce
+                    AskQuestionArgs(
+                        _tid(templateId),
+                        _v4Params(question),
+                        _v4NoOutcomes(),
+                        "",
+                        "",
+                        "",
+                        arbitrator,
+                        timeout,
+                        openingTs,
+                        nonce,
+                        0
+                    )
                 );
             }
             return;
@@ -344,14 +408,19 @@ abstract contract RealityETHStd is RealityETHBase {
                 vm.prank(sender);
                 IRealityETHCore_ERC20(address(rc))
                     .reopenQuestionERC20(
-                        _tid(templateId),
-                        _v4Params(question),
-                        _v4NoOutcomes(),
-                        arbitrator,
-                        timeout,
-                        openingTs,
-                        nonce,
-                        minBond,
+                        AskQuestionArgs(
+                            _tid(templateId),
+                            _v4Params(question),
+                            _v4NoOutcomes(),
+                            "",
+                            "",
+                            "",
+                            arbitrator,
+                            timeout,
+                            openingTs,
+                            nonce,
+                            minBond
+                        ),
                         reopens,
                         bounty
                     );
@@ -360,14 +429,19 @@ abstract contract RealityETHStd is RealityETHBase {
                 vm.expectRevert();
                 vm.prank(sender);
                 IRealityETHCore(address(rc)).reopenQuestion{value: bounty}(
-                    _tid(templateId),
-                    _v4Params(question),
-                    _v4NoOutcomes(),
-                    arbitrator,
-                    timeout,
-                    openingTs,
-                    nonce,
-                    minBond,
+                    AskQuestionArgs(
+                        _tid(templateId),
+                        _v4Params(question),
+                        _v4NoOutcomes(),
+                        "",
+                        "",
+                        "",
+                        arbitrator,
+                        timeout,
+                        openingTs,
+                        nonce,
+                        minBond
+                    ),
                     reopens
                 );
             }

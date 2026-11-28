@@ -6,7 +6,7 @@ import {RealityETH_ERC20_v4_0} from "../src/RealityETH_ERC20-4.0.sol";
 import {IERC20} from "../src/interfaces/IERC20.sol";
 import {IRealityETHErrors} from "../src/interfaces/IRealityETHErrors.sol";
 import {IRealityETHErrors_ERC20} from "../src/interfaces/IRealityETHErrors_ERC20.sol";
-import {AnswerType, Template} from "../src/RealityETHTypes.sol";
+import {AnswerType, Template, AskQuestionArgs} from "../src/RealityETHTypes.sol";
 import {MockERC20} from "./mocks/MockERC20.sol";
 
 /// New-ABI tests for the v4 structured template system on the ERC20 core: mirrors
@@ -60,6 +60,21 @@ contract V4TemplateERC20Test is Test {
         a[0] = "Red";
         a[1] = "Green";
         a[2] = "Blue";
+    }
+
+    // Ask with no bounty, no minBond and no asker-supplied metadata (the common case in these tests).
+    function _ask(
+        uint256 templateId,
+        string[] memory params,
+        string[] memory outcomes,
+        address arbitrator,
+        uint32 timeout,
+        uint32 openingTs,
+        uint256 nonce
+    ) internal returns (bytes32) {
+        return rc.askQuestionERC20(
+            AskQuestionArgs(templateId, params, outcomes, "", "", "", arbitrator, timeout, openingTs, nonce, 0), 0
+        );
     }
 
     function _boolTemplate(bool arbFromTpl, address arbitrator, bool minBondFromTpl, uint256 minBond)
@@ -128,7 +143,7 @@ contract V4TemplateERC20Test is Test {
 
     function test_assertion_answer_validation() public {
         uint256 id = rc.createTemplate(_assertionTemplate(true));
-        bytes32 qid = rc.askQuestion(id, _one("Did it happen?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Did it happen?"), _none(), arb, 30, 0, 0);
         // 0 ("no") is not a valid answer
         vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
         rc.submitAnswerERC20(qid, bytes32(uint256(0)), 0, 1);
@@ -170,20 +185,20 @@ contract V4TemplateERC20Test is Test {
 
     function test_params_must_match_title_slots() public {
         vm.expectRevert(IRealityETHErrors.ParamsLengthMismatch.selector);
-        rc.askQuestion(0, _none(), _none(), arb, 30, 0, 0); // 0 params for template 0's single slot
+        _ask(0, _none(), _none(), arb, 30, 0, 0); // 0 params for template 0's single slot
 
         string[] memory two = new string[](2);
         two[0] = "Alice";
         two[1] = "Bob";
         uint256 id = rc.createTemplate(_twoSlotTemplate());
-        bytes32 qid = rc.askQuestion(id, two, _none(), arb, 30, 0, 0); // two slots, two params
+        bytes32 qid = _ask(id, two, _none(), arb, 30, 0, 0); // two slots, two params
         assertTrue(qid != bytes32(0));
         vm.expectRevert(IRealityETHErrors.ParamsLengthMismatch.selector);
-        rc.askQuestion(id, _one("Alice"), _none(), arb, 30, 0, 0); // one param for two slots
+        _ask(id, _one("Alice"), _none(), arb, 30, 0, 0); // one param for two slots
     }
 
     function test_ask_stores_template_block_count() public {
-        bytes32 qid = rc.askQuestion(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
         assertEq(uint256(rc.questions(qid).templateId), 0);
         assertEq(uint256(rc.questions(qid).createdBlock), block.number);
         assertEq(uint256(rc.questions(qid).outcomeCount), 0);
@@ -193,14 +208,14 @@ contract V4TemplateERC20Test is Test {
     // ---- answer validation -------------------------------------------------
 
     function test_bool_answer_validation() public {
-        bytes32 qid = rc.askQuestion(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
         rc.submitAnswerERC20(qid, bytes32(uint256(1)), 0, 1);
         vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
         rc.submitAnswerERC20(qid, bytes32(uint256(2)), 0, 2);
     }
 
     function test_invalid_and_too_soon_allowed_on_default() public {
-        bytes32 qid = rc.askQuestion(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
         rc.submitAnswerERC20(qid, INVALID, 0, 1);
         // default opts into hasAnsweredTooSoon, so the too-soon sentinel is accepted
         rc.submitAnswerERC20(qid, TOO_SOON, 0, 2);
@@ -213,14 +228,14 @@ contract V4TemplateERC20Test is Test {
             AnswerType.Bool, 0, false, false, false, false, false, false, address(0), 0, _one(""), _none(), "", "", ""
         );
         uint256 id = rc.createTemplate(t);
-        bytes32 qid = rc.askQuestion(id, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Will it rain?"), _none(), arb, 30, 0, 0);
         vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
         rc.submitAnswerERC20(qid, TOO_SOON, 0, 1);
     }
 
     function test_single_select_ask_time_outcomes() public {
         uint256 id = rc.createTemplate(_selectTemplate(_none()));
-        bytes32 qid = rc.askQuestion(id, _one("Colour?"), _rgb(), arb, 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Colour?"), _rgb(), arb, 30, 0, 0);
         assertEq(uint256(rc.questions(qid).outcomeCount), 3);
         rc.submitAnswerERC20(qid, bytes32(uint256(2)), 0, 1); // Blue
         vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
@@ -231,7 +246,7 @@ contract V4TemplateERC20Test is Test {
 
     function test_arbitrator_from_template_not_stored() public {
         uint256 id = rc.createTemplate(_boolTemplate(true, arb, false, 0));
-        bytes32 qid = rc.askQuestion(id, _one("Q?"), _none(), address(0), 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Q?"), _none(), address(0), 30, 0, 0);
         assertEq(rc.getArbitrator(qid), arb);
         assertEq(rc.questions(qid).arbitrator, address(0)); // left unwritten
     }
@@ -239,12 +254,12 @@ contract V4TemplateERC20Test is Test {
     function test_arbitrator_override_conflict_reverts() public {
         uint256 id = rc.createTemplate(_boolTemplate(true, arb, false, 0));
         vm.expectRevert(IRealityETHErrors.OverrideNotAllowed.selector);
-        rc.askQuestion(id, _one("Q?"), _none(), address(0xBEEF), 30, 0, 0);
+        _ask(id, _one("Q?"), _none(), address(0xBEEF), 30, 0, 0);
     }
 
     function test_minbond_from_template_enforced() public {
         uint256 id = rc.createTemplate(_boolTemplate(true, arb, true, 1000));
-        bytes32 qid = rc.askQuestion(id, _one("Q?"), _none(), address(0), 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Q?"), _none(), address(0), 30, 0, 0);
         assertEq(rc.getMinBond(qid), 1000);
         assertEq(rc.questions(qid).minBond, 0); // left unwritten
         vm.expectRevert(IRealityETHErrors.BondMustExceedTheMinimum.selector);
@@ -255,8 +270,8 @@ contract V4TemplateERC20Test is Test {
     function test_template_can_fix_minbond_to_zero() public {
         uint256 id = rc.createTemplate(_boolTemplate(false, arb, true, 0));
         vm.expectRevert(IRealityETHErrors.OverrideNotAllowed.selector);
-        rc.askQuestionWithMinBondERC20(id, _one("Q?"), _none(), arb, 30, 0, 0, 5, 0);
-        bytes32 qid = rc.askQuestion(id, _one("Q?"), _none(), arb, 30, 0, 0);
+        rc.askQuestionERC20(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", arb, 30, 0, 0, 5), 0);
+        bytes32 qid = _ask(id, _one("Q?"), _none(), arb, 30, 0, 0);
         assertEq(rc.getMinBond(qid), 0);
     }
 
@@ -323,6 +338,39 @@ contract V4TemplateERC20Test is Test {
                 "",
                 ""
             )
+        );
+    }
+
+    // --- Asker-supplied description/category/lang (template tri-state: enabled but not preset) ---
+
+    event LogNewQuestionMetadata(bytes32 indexed questionId, string description, string category, string lang);
+
+    function _askerMetaTemplate() internal pure returns (Template memory) {
+        return Template(
+            AnswerType.Bool, 0, false, true, true, true, false, false, address(0), 0, _one(""), _none(), "", "", ""
+        );
+    }
+
+    function test_asker_metadata_committed_and_emitted() public {
+        uint256 id = rc.createTemplate(_askerMetaTemplate());
+        string[] memory params = _one("Will it rain?");
+        vm.expectEmit(false, false, false, true);
+        emit LogNewQuestionMetadata(bytes32(0), "A fuller description", "weather", "fr");
+        bytes32 qid = rc.askQuestionERC20(
+            AskQuestionArgs(id, params, _none(), "A fuller description", "weather", "fr", arb, 30, 0, 0, 0), 0
+        );
+        bytes32 expected =
+            keccak256(abi.encode(id, uint32(0), params, _none(), "A fuller description", "weather", "fr"));
+        assertEq(rc.getContentHash(qid), expected, "asker metadata is committed in the content hash");
+    }
+
+    function test_asker_metadata_rejected_when_preset() public {
+        Template memory t = _askerMetaTemplate();
+        t.description = "fixed by the template";
+        uint256 id = rc.createTemplate(t);
+        vm.expectRevert(IRealityETHErrors.OverrideNotAllowed.selector);
+        rc.askQuestionERC20(
+            AskQuestionArgs(id, _one("Q?"), _none(), "asker tries to override", "", "", arb, 30, 0, 0, 0), 0
         );
     }
 }

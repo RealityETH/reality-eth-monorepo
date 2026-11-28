@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 
 import {IRealityETHCore} from "./interfaces/IRealityETHCore.sol";
 import {BalanceHolder} from "./BalanceHolder.sol";
-import {AnswerType, Template, BondTier} from "./RealityETHTypes.sol";
+import {AnswerType, Template, BondTier, AskQuestionArgs} from "./RealityETHTypes.sol";
 
 // solhint-disable-next-line contract-name-camelcase
 contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
@@ -443,36 +443,7 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
     }
 
     /// @inheritdoc IRealityETHCore
-    function createTemplateAndAskQuestion(
-        Template memory template,
-        string[] memory params,
-        string[] memory outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce
-    )
-        public
-        payable
-        returns (
-            // stateNotCreated is enforced by the internal _askQuestion
-            bytes32
-        )
-    {
-        uint256 templateId = createTemplate(template);
-        return askQuestionWithMinBond(templateId, params, outcomes, arbitrator, timeout, openingTs, nonce, 0);
-    }
-
-    /// @inheritdoc IRealityETHCore
-    function askQuestion(
-        uint256 templateId,
-        string[] memory params,
-        string[] memory outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce
-    )
+    function askQuestion(AskQuestionArgs calldata args)
         external
         payable
         returns (
@@ -480,49 +451,68 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
             bytes32
         )
     {
-        return askQuestionWithMinBond(templateId, params, outcomes, arbitrator, timeout, openingTs, nonce, 0);
+        return _createQuestion(args, msg.value);
     }
 
-    /// @inheritdoc IRealityETHCore
-    function askQuestionWithMinBond(
+    // The on-chain commitment to a question's content: the template, opening time, and the
+    // asker-supplied params/outcomes/description/category/lang. Shared by ask and reopen so the two
+    // can never compute it differently.
+    function _contentHash(
         uint256 templateId,
+        uint32 openingTs,
         string[] memory params,
         string[] memory outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce,
-        uint256 minBond
-    )
-        public
-        payable
-        returns (
-            // stateNotCreated is enforced by the internal _askQuestion
-            bytes32
-        )
-    {
-        if (templateId >= nextTemplateID) revert TemplateMustExist();
+        string memory description,
+        string memory category,
+        string memory lang
+    ) internal pure returns (bytes32) {
+        // abi.encode (not encodePacked): the dynamic string[]/string fields cannot be packed unambiguously.
+        return keccak256(abi.encode(templateId, openingTs, params, outcomes, description, category, lang));
+    }
+
+    // The asker may supply description/category/lang only for a field the template enables but leaves
+    // unset (has* true, stored string empty). A preset or unused field must be left empty by the asker.
+    function _validateAskerFields(
+        uint256 templateId,
+        string memory description,
+        string memory category,
+        string memory lang
+    ) internal view {
+        Template storage t = templateRegistry[templateId];
+        if (bytes(description).length != 0 && !(t.hasDescription && bytes(t.description).length == 0)) {
+            revert OverrideNotAllowed();
+        }
+        if (bytes(category).length != 0 && !(t.hasCategory && bytes(t.category).length == 0)) {
+            revert OverrideNotAllowed();
+        }
+        if (bytes(lang).length != 0 && !(t.hasLang && bytes(t.lang).length == 0)) revert OverrideNotAllowed();
+    }
+
+    // Central question creation: resolve template defaults/overrides, derive the id, store the
+    // question, and emit. The bounty is msg.value.
+    function _createQuestion(AskQuestionArgs calldata a, uint256 bounty) internal returns (bytes32) {
+        if (a.templateId >= nextTemplateID) revert TemplateMustExist();
         // The asker must supply exactly one param per interpolation slot in the template title.
-        if (params.length != _titleSlotCount(templateId)) revert ParamsLengthMismatch();
+        if (a.params.length != _titleSlotCount(a.templateId)) revert ParamsLengthMismatch();
+        _validateAskerFields(a.templateId, a.description, a.category, a.lang);
 
         // Resolve template defaults vs ask-time overrides (revert if the template fixes a field the asker also sent).
-        arbitrator = _effectiveArbitrator(templateRegistry[templateId], arbitrator);
-        minBond = _effectiveMinBond(templateRegistry[templateId], minBond);
+        address arbitrator = _effectiveArbitrator(templateRegistry[a.templateId], a.arbitrator);
+        uint256 minBond = _effectiveMinBond(templateRegistry[a.templateId], a.minBond);
         // Bond tiers measure thresholds as a percentage of minBond, so they need a positive one.
-        if (templateBondTiers[templateId].length != 0 && minBond == 0) revert MinBondRequiredForBondTiers();
+        if (templateBondTiers[a.templateId].length != 0 && minBond == 0) revert MinBondRequiredForBondTiers();
 
-        // abi.encode (not encodePacked): params/outcomes are dynamic string[], which packed encoding cannot represent unambiguously.
-        bytes32 contentHash = keccak256(abi.encode(templateId, openingTs, params, outcomes));
-        bytes32 questionId =
-            keccak256(abi.encodePacked(contentHash, arbitrator, timeout, minBond, address(this), msg.sender, nonce));
+        bytes32 contentHash =
+            _contentHash(a.templateId, a.openingTs, a.params, a.outcomes, a.description, a.category, a.lang);
+        bytes32 questionId = keccak256(
+            abi.encodePacked(contentHash, arbitrator, a.timeout, minBond, address(this), msg.sender, a.nonce)
+        );
 
-        _askQuestion(questionId, templateId, contentHash, timeout, openingTs, msg.value);
+        _askQuestion(questionId, a.templateId, contentHash, a.timeout, a.openingTs, bounty);
 
-        // Store the question-specific overridable fields.
-        // If it's already in the template we'll read it from there instead to avoid gas storage cost
-        // Scoped to avoid stack-too-deep later
+        // Store the question-specific overridable fields; a template-fixed field reads from the template instead.
         {
-            Template storage t = templateRegistry[templateId];
+            Template storage t = templateRegistry[a.templateId];
             if (!t.arbitratorFromTemplate && arbitrator != address(0)) {
                 _questions[questionId].arbitrator = arbitrator;
             }
@@ -530,7 +520,7 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
                 _questions[questionId].minBond = minBond;
             }
             // Reverts unless the template/outcomes combination is valid; 0 for non-select types.
-            uint256 outcomeCount = _resolveOutcomeCount(templateId, outcomes);
+            uint256 outcomeCount = _resolveOutcomeCount(a.templateId, a.outcomes);
             if (outcomeCount != 0) {
                 // forge-lint: disable-next-line(unsafe-typecast) -- outcome count is capped at 256
                 _questions[questionId].outcomeCount = uint16(outcomeCount);
@@ -538,21 +528,33 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
         }
 
         // The stored question keeps only the content hash, so the raw params/outcomes go in the event.
+        // Emitted from a helper so the 11-field event doesn't blow the legacy stack limit here.
+        _emitNewQuestion(a, questionId, arbitrator, minBond);
+
+        return questionId;
+    }
+
+    function _emitNewQuestion(AskQuestionArgs calldata a, bytes32 questionId, address arbitrator, uint256 minBond)
+        internal
+    {
         emit LogNewQuestion(
             questionId,
             msg.sender,
-            templateId,
-            params,
-            outcomes,
+            a.templateId,
+            a.params,
+            a.outcomes,
             arbitrator,
-            timeout,
+            a.timeout,
             minBond,
-            openingTs,
-            nonce,
+            a.openingTs,
+            a.nonce,
             block.timestamp
         );
-
-        return questionId;
+        // Asker-supplied fields (committed in the content hash) travel in their own event so the main
+        // one stays a fixed shape; emitted only when at least one is set.
+        if (bytes(a.description).length != 0 || bytes(a.category).length != 0 || bytes(a.lang).length != 0) {
+            emit LogNewQuestionMetadata(questionId, a.description, a.category, a.lang);
+        }
     }
 
     function _askQuestion(
@@ -838,18 +840,8 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
     }
 
     /// @inheritdoc IRealityETHCore
-    function reopenQuestion(
-        uint256 templateId,
-        string[] memory params,
-        string[] memory outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce,
-        uint256 minBond,
-        bytes32 reopensQuestionId
-    )
-        public
+    function reopenQuestion(AskQuestionArgs calldata args, bytes32 reopensQuestionId)
+        external
         payable
         returns (
             // stateNotCreated is enforced by the internal _askQuestion
@@ -858,35 +850,32 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
     {
         if (!isSettledTooSoon(reopensQuestionId)) revert YouCanOnlyReopenQuestionsThatResolvedAsSettledTooSoon();
 
-        bytes32 contentHash = keccak256(abi.encode(templateId, openingTs, params, outcomes));
-
         // A reopening must exactly match the original question, except for the nonce and the creator
+        bytes32 contentHash = _contentHash(
+            args.templateId, args.openingTs, args.params, args.outcomes, args.description, args.category, args.lang
+        );
         if (contentHash != _questions[reopensQuestionId].contentHash) revert ContentHashMismatch();
-        if (arbitrator != _questions[reopensQuestionId].arbitrator) revert ArbitratorMismatch();
-        if (timeout != _questions[reopensQuestionId].timeout) revert TimeoutMismatch();
-        if (openingTs != _questions[reopensQuestionId].openingTs) revert OpeningTsMismatch();
-        if (minBond != _questions[reopensQuestionId].minBond) revert MinBondMismatch();
+        if (args.arbitrator != _questions[reopensQuestionId].arbitrator) revert ArbitratorMismatch();
+        if (args.timeout != _questions[reopensQuestionId].timeout) revert TimeoutMismatch();
+        if (args.openingTs != _questions[reopensQuestionId].openingTs) revert OpeningTsMismatch();
+        if (args.minBond != _questions[reopensQuestionId].minBond) revert MinBondMismatch();
 
         // If the the question was itself reopening some previous question, you'll have to re-reopen the previous question first.
         // This ensures the bounty can be passed on to the next attempt of the original question.
         if (reopenerQuestions[reopensQuestionId]) revert QuestionIsAlreadyReopeningAPreviousQuestion();
 
-        // A question can only be reopened once, unless the reopening was also settled too soon in which case it can be replaced
-        bytes32 existingReopenQuestionId = reopenedQuestions[reopensQuestionId];
-
-        // Normally when we reopen a question we will take its bounty and pass it on to the reopened version.
+        // A question can only be reopened once, unless the reopening was also settled too soon in which case it can be replaced.
+        // Normally we take its bounty and pass it on to the reopened version.
         bytes32 takeBountyFromQuestionId = reopensQuestionId;
-        // If the question has already been reopened but was again settled too soon, we can transfer its bounty to the next attempt.
+        bytes32 existingReopenQuestionId = reopenedQuestions[reopensQuestionId];
         if (existingReopenQuestionId != bytes32(0)) {
             if (!isSettledTooSoon(existingReopenQuestionId)) revert QuestionHasAlreadyBeenReopened();
-            // We'll overwrite the reopening with our new question and move the bounty.
-            // Once that's done we'll detach the failed reopener and you'll be able to reopen that too if you really want, but without the bounty.
+            // Overwrite the reopening with our new question and move the bounty; the failed reopener detaches.
             reopenerQuestions[existingReopenQuestionId] = false;
             takeBountyFromQuestionId = existingReopenQuestionId;
         }
 
-        bytes32 questionId =
-            askQuestionWithMinBond(templateId, params, outcomes, arbitrator, timeout, openingTs, nonce, minBond);
+        bytes32 questionId = _createQuestion(args, msg.value);
 
         reopenedQuestions[reopensQuestionId] = questionId;
         reopenerQuestions[questionId] = true;

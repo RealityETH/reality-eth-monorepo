@@ -3,6 +3,7 @@ pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
 import {RealityETH_v4_0} from "../src/RealityETH-4.0.sol";
+import {AskQuestionArgs} from "../src/RealityETHTypes.sol";
 
 // A withdrawal recipient whose receive() does an SSTORE, costing far more than transfer()'s 2300-gas
 // stipend. withdraw() must use call (not transfer) for such a recipient to be payable.
@@ -60,7 +61,7 @@ contract V4WithdrawTest is Test {
         GasHungryRecipient r = new GasHungryRecipient(rc);
         vm.deal(address(r), 1 ether);
 
-        bytes32 qid = rc.askQuestion(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        bytes32 qid = rc.askQuestion(AskQuestionArgs(0, _one("Will it rain?"), _none(), "", "", "", arb, 30, 0, 0, 0));
         r.submit{value: 100}(qid, bytes32(uint256(1))); // the single, winning answer
         vm.warp(block.timestamp + 31); // finalize
 

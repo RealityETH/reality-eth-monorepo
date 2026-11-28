@@ -3,7 +3,7 @@ pragma solidity ^0.8.20;
 
 import {Test} from "forge-std/Test.sol";
 import {RealityETH_v4_0} from "../src/RealityETH-4.0.sol";
-import {AnswerType, Template} from "../src/RealityETHTypes.sol";
+import {AnswerType, Template, AskQuestionArgs} from "../src/RealityETHTypes.sol";
 
 /// Approximate per-call gas comparison for createTemplate and askQuestion between
 /// the v4 structured-template source and the frozen 3.0/3.2 bytecode. Measured as
@@ -82,7 +82,7 @@ contract V4GasTest is Test {
 
     function _measureNewAsk(RealityETH_v4_0 nw) internal returns (uint256) {
         uint256 g = gasleft();
-        nw.askQuestion(0, _one("Will it rain?"), new string[](0), arb, 30, 0, 0); // arbitrator stored
+        nw.askQuestion(AskQuestionArgs(0, _one("Will it rain?"), new string[](0), "", "", "", arb, 30, 0, 0, 0)); // arbitrator stored
         return g - gasleft();
     }
 
@@ -109,7 +109,7 @@ contract V4GasTest is Test {
             )
         );
         uint256 g = gasleft();
-        nw.askQuestion(id, _one("Will it rain?"), new string[](0), address(0), 30, 0, 0); // inherit arbitrator
+        nw.askQuestion(AskQuestionArgs(id, _one("Will it rain?"), new string[](0), "", "", "", address(0), 30, 0, 0, 0)); // inherit arbitrator
         return g - gasleft();
     }
 
@@ -136,7 +136,7 @@ contract V4GasTest is Test {
             )
         );
         uint256 g = gasleft();
-        nw.askQuestion(id, _one("Favourite colour?"), _rgb(), arb, 30, 0, 0);
+        nw.askQuestion(AskQuestionArgs(id, _one("Favourite colour?"), _rgb(), "", "", "", arb, 30, 0, 0, 0));
         return g - gasleft();
     }
 

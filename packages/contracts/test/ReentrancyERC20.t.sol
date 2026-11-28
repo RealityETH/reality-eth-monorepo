@@ -5,7 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {RealityETH_ERC20_v4_0} from "../src/RealityETH_ERC20-4.0.sol";
 import {IERC20} from "../src/interfaces/IERC20.sol";
 import {MockReentrantERC20, IReentrancyHook} from "./mocks/MockReentrantERC20.sol";
-import {AnswerType, Template} from "../src/RealityETHTypes.sol";
+import {AnswerType, Template, AskQuestionArgs} from "../src/RealityETHTypes.sol";
 
 // Shared helpers for building v4 ask-time params/outcomes and a generalized bool template.
 function _one(string memory s) pure returns (string[] memory a) {
@@ -95,7 +95,9 @@ contract ReentrancyERC20Test is Test {
         rc = new RealityETH_ERC20_v4_0(IERC20(address(token)), address(0));
 
         uint256 tid = rc.createTemplate(_boolTpl());
-        qid = rc.askQuestionERC20(tid, _one("question"), _none(), address(0), 30, 0, 0, 0);
+        qid = rc.askQuestionERC20(
+            AskQuestionArgs(tid, _one("question"), _none(), "", "", "", address(0), 30, 0, 0, 0), 0
+        );
 
         attacker = new ReentrantAttacker(address(rc), address(token));
         token.mint(address(attacker), 100e18);
@@ -131,18 +133,9 @@ contract ReentrancyERC20Test is Test {
 }
 
 interface IReopenTarget {
-    function reopenQuestionERC20(
-        uint256 templateId,
-        string[] calldata params,
-        string[] calldata outcomes,
-        address arbitrator,
-        uint32 timeout,
-        uint32 openingTs,
-        uint256 nonce,
-        uint256 minBond,
-        bytes32 reopensQuestionId,
-        uint256 tokens
-    ) external returns (bytes32);
+    function reopenQuestionERC20(AskQuestionArgs calldata args, bytes32 reopensQuestionId, uint256 tokens)
+        external
+        returns (bytes32);
 }
 
 /// Attacker that re-enters reopenQuestionERC20 once (with a different nonce) from
@@ -195,7 +188,9 @@ contract ReentrantReopener is IReentrancyHook {
 
     function attack() external {
         rc.reopenQuestionERC20(
-            templateId, params, outcomes, arbitrator, timeout, openingTs, 1, minBond, reopensQuestionId, tokens
+            AskQuestionArgs(templateId, params, outcomes, "", "", "", arbitrator, timeout, openingTs, 1, minBond),
+            reopensQuestionId,
+            tokens
         );
     }
 
@@ -204,7 +199,9 @@ contract ReentrantReopener is IReentrancyHook {
             reentered = true;
             // Re-enter with a different nonce so it isn't a stateNotCreated collision.
             rc.reopenQuestionERC20(
-                templateId, params, outcomes, arbitrator, timeout, openingTs, 2, minBond, reopensQuestionId, tokens
+                AskQuestionArgs(templateId, params, outcomes, "", "", "", arbitrator, timeout, openingTs, 2, minBond),
+                reopensQuestionId,
+                tokens
             );
         }
     }
@@ -235,7 +232,9 @@ contract ReopenReentrancyTest is Test {
         // is eligible to be reopened.
         token.mint(address(this), 1000e18);
         token.approve(address(rc), type(uint256).max);
-        origQid = rc.askQuestionERC20(tid, _one("question"), _none(), address(0), TIMEOUT, 0, 0, 100e18);
+        origQid = rc.askQuestionERC20(
+            AskQuestionArgs(tid, _one("question"), _none(), "", "", "", address(0), TIMEOUT, 0, 0, 0), 100e18
+        );
         rc.submitAnswerERC20(origQid, UNRESOLVED_ANSWER, 0, 1e18);
         vm.warp(block.timestamp + TIMEOUT + 1);
         assertTrue(rc.isSettledTooSoon(origQid), "precondition: settled too soon");

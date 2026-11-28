@@ -201,7 +201,8 @@ abstract contract RealityETHBase is Test {
     {
         if (versionNum >= 40) {
             // 4.0: templateId 0 -> the freeform template, question -> params[0], no outcomes.
-            return keccak256(abi.encode(_tid(templateId), openingTs, _v4Params(question), _v4NoOutcomes()));
+            // Trailing empty strings are the asker-supplied description/category/lang (unused here).
+            return keccak256(abi.encode(_tid(templateId), openingTs, _v4Params(question), _v4NoOutcomes(), "", "", ""));
         }
         return keccak256(abi.encodePacked(templateId, openingTs, question));
     }
