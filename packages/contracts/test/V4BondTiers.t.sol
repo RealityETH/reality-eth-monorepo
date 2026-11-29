@@ -357,6 +357,8 @@ contract V4BondTiersTest is Test {
     }
 
     // With no arbitrator (0x0), the escalation fee goes to the treasury rather than being burned.
+    event LogBondTierFeePaid(bytes32 indexed questionId, address indexed recipient, uint256 fee);
+
     function test_bond_tier_fee_to_treasury_when_no_arbitrator() public {
         address treasury = address(0x7EA5);
         RealityETH_v4_0 rct = new RealityETH_v4_0(treasury);
@@ -364,6 +366,9 @@ contract V4BondTiersTest is Test {
         bytes32 qid =
             rct.askQuestion(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", address(0), TIMEOUT, 0, 0, 0)); // no arbitrator
         rct.submitAnswer{value: MIN_BOND}(qid, bytes32(uint256(1)), 0); // base tier, no fee
+        // The fee event reports the real recipient -- the treasury here, since there is no arbitrator.
+        vm.expectEmit(true, true, false, true);
+        emit LogBondTierFeePaid(qid, treasury, 200);
         rct.submitAnswer{value: 2200}(qid, bytes32(uint256(2)), 0); // 220% -> 10% fee -> bond 2000, fee 200
         assertEq(rct.questions(qid).bond, 2000, "derived bond");
         assertEq(rct.balanceOf(treasury), 200, "no-arbitrator bond-tier fee credited to the treasury");
