@@ -54,6 +54,13 @@ contract V4TemplateTest is Test {
         );
     }
 
+    function _outcomes(uint256 count) internal pure returns (string[] memory a) {
+        a = new string[](count);
+        for (uint256 i = 0; i < count; i++) {
+            a[i] = "o";
+        }
+    }
+
     function _selectTemplate(AnswerType at, string[] memory presetOutcomes) internal pure returns (Template memory) {
         return
             Template(
@@ -466,6 +473,39 @@ contract V4TemplateTest is Test {
         bytes32 nqid = _ask(nid, _one("Q?"), _none(), arb, 30, 0, 0);
         assertFalse(rc.isProposedAnswerValid(nqid, TOO_SOON), "too-soon rejected when template opts out");
         assertTrue(rc.isProposedAnswerValid(nqid, INVALID), "INVALID still valid");
+    }
+
+    // --- MultipleSelect outcomes are capped below the reserved sentinels ---
+
+    function test_multiselect_outcomes_capped_at_250() public {
+        uint256 id = rc.createTemplate(_selectTemplate(AnswerType.MultipleSelect, _none()));
+
+        // 251 ask-time outcomes is rejected; 250 is the max for a bitmask answer type.
+        vm.expectRevert(IRealityETHErrors.OutcomesInvalid.selector);
+        _ask(id, _one("Pick?"), _outcomes(251), arb, 30, 0, 0);
+
+        bytes32 qid = _ask(id, _one("Pick?"), _outcomes(250), arb, 30, 0, 0);
+
+        // "all 250 selected" (2**250 - 1) is a valid answer, distinct from the sentinels at the top.
+        bytes32 allSelected = bytes32((uint256(1) << 250) - 1);
+        assertTrue(rc.isProposedAnswerValid(qid, allSelected), "all-selected mask is valid");
+        assertTrue(allSelected != INVALID && allSelected != TOO_SOON, "mask is distinct from the sentinels");
+        // A bit at/above the outcome count is rejected.
+        assertFalse(rc.isProposedAnswerValid(qid, bytes32(uint256(1) << 250)), "bit 250 is out of range");
+
+        // Submitting the all-selected mask records it as the real answer, not as INVALID.
+        rc.submitAnswer{value: 1}(qid, allSelected, 0);
+        assertEq(rc.questions(qid).bestAnswer, allSelected, "all-selected recorded as the answer, not INVALID");
+    }
+
+    function test_singleselect_outcomes_capped_at_250() public {
+        // SingleSelect shares the 250 cap for consistency (its index answers never approach the sentinels).
+        uint256 id = rc.createTemplate(_selectTemplate(AnswerType.SingleSelect, _none()));
+        vm.expectRevert(IRealityETHErrors.OutcomesInvalid.selector);
+        _ask(id, _one("Pick?"), _outcomes(251), arb, 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Pick?"), _outcomes(250), arb, 30, 0, 0);
+        assertTrue(rc.isProposedAnswerValid(qid, bytes32(uint256(249))), "index 249 valid");
+        assertFalse(rc.isProposedAnswerValid(qid, bytes32(uint256(250))), "index 250 out of range");
     }
 
     // --- reopenQuestion across the template-defined / question-defined field combinations ---

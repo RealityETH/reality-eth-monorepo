@@ -30,6 +30,14 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
     // Max number of decimals for a uint256 answer, typically 0 or 18
     uint8 private constant MAX_DECIMALS = 63;
 
+    // Max outcomes for a select template (SingleSelect or MultipleSelect). The binding reason is
+    // MultipleSelect, whose answer is a bitmask: with N outcomes the largest valid answer is 2**N - 1, so
+    // capping N at 250 keeps every valid mask well below the reserved sentinels at the top of the value
+    // space (INVALID = 2**256-1, too-soon = 2**256-2), leaving headroom for more sentinels in future
+    // versions without a valid answer ever colliding. A SingleSelect answer is a plain index that never
+    // approaches the sentinels, but shares the cap for consistency.
+    uint256 private constant MAX_SELECT_OUTCOMES = 250;
+
     // Fees that would otherwise be burned are credited here.
     address public treasury;
 
@@ -414,8 +422,8 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
             template.answerType == AnswerType.SingleSelect || template.answerType == AnswerType.MultipleSelect;
         if (isSelect) {
             // Outcomes are optional in the template: an empty set means the asker supplies them per question;
-            // a non-empty set (<=256) is a gas-saving default shared by every question on this template.
-            if (template.outcomes.length > 256) revert TemplateOutcomesInvalid();
+            // a non-empty set is a gas-saving default shared by every question on this template.
+            if (template.outcomes.length > MAX_SELECT_OUTCOMES) revert TemplateOutcomesInvalid();
         } else if (template.outcomes.length != 0) {
             revert TemplateOutcomesInvalid();
         }
@@ -444,7 +452,7 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
             if (outcomes.length != 0) revert OutcomesInvalid();
             return t.outcomes.length;
         }
-        if (outcomes.length == 0 || outcomes.length > 256) revert OutcomesInvalid();
+        if (outcomes.length == 0 || outcomes.length > MAX_SELECT_OUTCOMES) revert OutcomesInvalid();
         return outcomes.length;
     }
 
@@ -687,9 +695,9 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
         } else if (answerType == AnswerType.SingleSelect) {
             return uint256(answer) < q.outcomeCount;
         } else if (answerType == AnswerType.MultipleSelect) {
-            uint256 n = q.outcomeCount;
-            // every set bit must index an outcome; reject any bit at or above n
-            return n >= 256 || (uint256(answer) >> n) == 0;
+            // Bitmask over outcomes: reject any set bit at or above outcomeCount. outcomeCount is capped at
+            // MAX_SELECT_OUTCOMES, below the reserved sentinels, so no valid mask collides with them.
+            return (uint256(answer) >> q.outcomeCount) == 0;
         }
         // Uint / Datetime / Hash accept any bytes32.
         return true;
