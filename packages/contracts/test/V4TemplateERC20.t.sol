@@ -353,6 +353,59 @@ contract V4TemplateERC20Test is Test {
         rc.submitAnswerERC20(qid, bytes32(uint256(2)), 0, 1);
     }
 
+    // --- MultipleSelect outcomes are capped below the reserved sentinels ---
+
+    function _outcomes(uint256 count) internal pure returns (string[] memory a) {
+        a = new string[](count);
+        for (uint256 i = 0; i < count; i++) {
+            a[i] = "o";
+        }
+    }
+
+    function test_multiselect_outcomes_capped_at_250() public {
+        Template memory t = Template(
+            AnswerType.MultipleSelect,
+            0,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            address(0),
+            0,
+            _one(""),
+            _none(),
+            "",
+            "",
+            ""
+        );
+        uint256 id = rc.createTemplate(t);
+
+        vm.expectRevert(IRealityETHErrors.OutcomesInvalid.selector);
+        _ask(id, _one("Pick?"), _outcomes(251), arb, 30, 0, 0);
+
+        bytes32 qid = _ask(id, _one("Pick?"), _outcomes(250), arb, 30, 0, 0);
+
+        bytes32 allSelected = bytes32((uint256(1) << 250) - 1);
+        assertTrue(rc.isProposedAnswerValid(qid, allSelected), "all-selected mask is valid");
+        assertTrue(allSelected != INVALID && allSelected != TOO_SOON, "mask is distinct from the sentinels");
+        assertFalse(rc.isProposedAnswerValid(qid, bytes32(uint256(1) << 250)), "bit 250 is out of range");
+
+        rc.submitAnswerERC20(qid, allSelected, 0, 1);
+        assertEq(rc.questions(qid).bestAnswer, allSelected, "all-selected recorded as the answer, not INVALID");
+    }
+
+    function test_singleselect_outcomes_capped_at_250() public {
+        // SingleSelect shares the 250 cap for consistency (its index answers never approach the sentinels).
+        uint256 id = rc.createTemplate(_selectTemplate(_none()));
+        vm.expectRevert(IRealityETHErrors.OutcomesInvalid.selector);
+        _ask(id, _one("Pick?"), _outcomes(251), arb, 30, 0, 0);
+        bytes32 qid = _ask(id, _one("Pick?"), _outcomes(250), arb, 30, 0, 0);
+        assertTrue(rc.isProposedAnswerValid(qid, bytes32(uint256(249))), "index 249 valid");
+        assertFalse(rc.isProposedAnswerValid(qid, bytes32(uint256(250))), "index 250 out of range");
+    }
+
     // --- reopenQuestionERC20 across the template-defined / question-defined field combinations ---
 
     function _reopenableTemplate(bool arbFromTpl, address tArb, bool minBondFromTpl, uint256 tMin)
