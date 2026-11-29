@@ -364,8 +364,8 @@ contract V4TemplateTest is Test {
             false,
             arbFromTpl,
             minBondFromTpl,
-            arbitrator,
-            minBond,
+            arbFromTpl ? arbitrator : address(0),
+            minBondFromTpl ? minBond : 0,
             _one(""),
             _none(),
             "",
@@ -443,6 +443,54 @@ contract V4TemplateTest is Test {
         rc.askQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", arb, 30, 0, 0, 5)); // asker may not set a minimum
         bytes32 qid = _ask(id, _one("Q?"), _none(), arb, 30, 0, 0);
         assertEq(rc.getMinBond(qid), 0);
+    }
+
+    function test_create_rejects_arbitrator_set_without_from_template_flag() public {
+        // arbitratorFromTemplate = false means the arbitrator is per-question; a value stored in the
+        // template would be silently ignored, so it must be left at the default.
+        Template memory t = Template(
+            AnswerType.Bool,
+            0,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            address(0xA4B),
+            0,
+            _one(""),
+            _none(),
+            "",
+            "",
+            ""
+        );
+        vm.expectRevert(IRealityETHErrors.TemplateFieldInvalid.selector);
+        rc.createTemplate(t);
+    }
+
+    function test_create_rejects_minbond_set_without_from_template_flag() public {
+        // minBondFromTemplate = false means minBond is per-question; a value stored in the template would
+        // be silently ignored, so it must be left at the default.
+        Template memory t = Template(
+            AnswerType.Bool,
+            0,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            address(0),
+            1000,
+            _one(""),
+            _none(),
+            "",
+            "",
+            ""
+        );
+        vm.expectRevert(IRealityETHErrors.TemplateFieldInvalid.selector);
+        rc.createTemplate(t);
     }
 
     // --- isProposedAnswerValid: read-only mirror of the answer-submission validity check ---

@@ -140,6 +140,40 @@ contract V4BondTiersERC20Test is Test {
         );
     }
 
+    // A template that fixes minBond to 0 while defining bond tiers could never be asked (bond tiers need
+    // minBond > 0), so creation must reject it rather than leave a dead template.
+    function test_create_rejects_bond_tiers_with_template_fixed_zero_minbond() public {
+        Template memory dead = Template(
+            AnswerType.Uint, 0, false, false, false, false, false, true, address(0), 0, _one(""), _none(), "", "", ""
+        ); // minBondFromTemplate = true, minBond = 0
+        vm.expectRevert(IRealityETHErrors.MinBondRequiredForBondTiers.selector);
+        rc.createTemplate(dead, _bondTiers());
+
+        Template memory ok = Template(
+            AnswerType.Uint,
+            0,
+            false,
+            false,
+            false,
+            false,
+            false,
+            true,
+            address(0),
+            MIN_BOND,
+            _one(""),
+            _none(),
+            "",
+            "",
+            ""
+        );
+        rc.createTemplate(ok, _bondTiers());
+
+        Template memory askerMin = Template(
+            AnswerType.Uint, 0, false, false, false, false, false, false, address(0), 0, _one(""), _none(), "", "", ""
+        );
+        rc.createTemplate(askerMin, _bondTiers());
+    }
+
     function test_bond_tiers_requires_minbond() public {
         // template with bond tiers but minBond left to the asker, who supplies 0
         Template memory t = Template(

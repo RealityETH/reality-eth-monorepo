@@ -260,6 +260,11 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
 
     /// @inheritdoc IRealityETHCore
     function createTemplate(Template memory template, BondTier[] calldata tiers) public stateAny returns (uint256 id) {
+        // Bond tiers need minBond > 0 at ask time; a template that fixes minBond to 0 while defining tiers
+        // could never be asked, so reject it rather than create a dead template.
+        if (tiers.length != 0 && template.minBondFromTemplate && template.minBond == 0) {
+            revert MinBondRequiredForBondTiers();
+        }
         id = _createTemplate(template);
         _validateBondTiers(tiers);
         // Copy calldata struct array to storage.
@@ -386,6 +391,10 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
         if (!template.hasDescription && bytes(template.description).length != 0) revert TemplateFieldInvalid();
         if (!template.hasCategory && bytes(template.category).length != 0) revert TemplateFieldInvalid();
         if (!template.hasLang && bytes(template.lang).length != 0) revert TemplateFieldInvalid();
+        // arbitrator / minBond are read only when their FromTemplate flag is set; storing a value with the
+        // flag off would be silently ignored, so require the default (mirrors the unused-field rules above).
+        if (!template.arbitratorFromTemplate && template.arbitrator != address(0)) revert TemplateFieldInvalid();
+        if (!template.minBondFromTemplate && template.minBond != 0) revert TemplateFieldInvalid();
     }
 
     // We store the number of outcomes so we can sanity-check the answers.
