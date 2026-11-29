@@ -908,8 +908,14 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
         reopenedQuestions[reopensQuestionId] = questionId;
         reopenerQuestions[questionId] = true;
 
-        _questions[questionId].bounty = _questions[takeBountyFromQuestionId].bounty + _questions[questionId].bounty;
+        uint256 movedBounty = _questions[takeBountyFromQuestionId].bounty;
+        _questions[questionId].bounty = movedBounty + _questions[questionId].bounty;
         _questions[takeBountyFromQuestionId].bounty = 0;
+        // The carried-over bounty lands on the new question; log it so the per-question bounty is
+        // reconstructable from events (the old question's is consumed, signalled by LogReopenQuestion).
+        if (movedBounty > 0) {
+            emit LogFundAnswerBounty(questionId, movedBounty, _questions[questionId].bounty, msg.sender);
+        }
 
         emit LogReopenQuestion(questionId, reopensQuestionId);
 

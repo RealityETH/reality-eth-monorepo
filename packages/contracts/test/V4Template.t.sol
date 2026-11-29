@@ -628,6 +628,31 @@ contract V4TemplateTest is Test {
 
     // For a template-fixed field the reopener must pass the override value (0), exactly as at ask time --
     // passing the effective template value is rejected, same as the ask-time OverrideNotAllowed guard.
+    // Reopening carries the settled-too-soon question's bounty to the new question, and logs it so the
+    // per-question bounty stays reconstructable from events.
+    function test_reopen_logs_carried_over_bounty() public {
+        uint256 id = rc.createTemplate(_reopenableTemplate(false, address(0), false, 0));
+        bytes32 qid = rc.askQuestion{value: 500}(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", arb, 30, 0, 0, 0));
+        _settleTooSoon(qid, 1);
+
+        vm.recordLogs();
+        bytes32 rqid = rc.reopenQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", arb, 30, 0, 1, 0), qid);
+
+        assertEq(rc.getBounty(rqid), 500, "carried-over bounty on the reopened question");
+        assertEq(rc.getBounty(qid), 0, "old question's bounty consumed");
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32 sig = keccak256("LogFundAnswerBounty(bytes32,uint256,uint256,address)");
+        bool found;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == sig && logs[i].topics[1] == rqid) {
+                (uint256 added, uint256 total) = abi.decode(logs[i].data, (uint256, uint256));
+                if (added == 500 && total == 500) found = true;
+            }
+        }
+        assertTrue(found, "LogFundAnswerBounty emitted for the carried-over bounty on the new question");
+    }
+
     function test_reopen_template_fixed_arbitrator_rejects_effective_value() public {
         uint256 id = rc.createTemplate(_reopenableTemplate(true, address(0xABCD), false, 0));
         bytes32 qid = rc.askQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", address(0), 30, 0, 0, 0));

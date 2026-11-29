@@ -45,7 +45,7 @@ interface IRealityETHCore_ERC20 is IBalanceHolder_ERC20, IRealityETHErrors_ERC20
     /// @param lang The asker-supplied language (empty if not supplied)
     event LogNewQuestionMetadata(bytes32 indexed questionId, string description, string category, string lang);
     event LogNewTemplate(uint256 indexed templateId, address indexed user);
-    event LogBondTierFeePaid(bytes32 indexed questionId, address indexed arbitrator, uint256 fee);
+    event LogBondTierFeePaid(bytes32 indexed questionId, address indexed recipient, uint256 fee);
     event LogNotifyOfArbitrationRequest(bytes32 indexed questionId, address indexed user);
     event LogReopenQuestion(bytes32 indexed questionId, bytes32 indexed reopenedQuestionId);
 
