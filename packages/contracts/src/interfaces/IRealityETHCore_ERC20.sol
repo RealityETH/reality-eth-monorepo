@@ -280,6 +280,14 @@ interface IRealityETHCore_ERC20 is IBalanceHolder_ERC20, IRealityETHErrors_ERC20
     /// @param questionId The ID of the question
     /// @return The question's content hash
     function getContentHash(bytes32 questionId) external view returns (bytes32);
+    /// @notice Check whether an answer would pass template validation, without sending it
+    /// @dev Runs the same validity logic as answer submission. A pure template check: it ignores the
+    /// question's state (open/finalized) and the bond, so a true result does not guarantee the submission
+    /// will succeed, only that the answer value itself is allowed for the template.
+    /// @param questionId The ID of the question
+    /// @param answer The proposed answer, encoded into bytes32
+    /// @return True if the answer is valid for the question's template
+    function isProposedAnswerValid(bytes32 questionId, bytes32 answer) external view returns (bool);
     /// @notice (Deprecated) Return the final answer to the specified question, or revert if there isn't one
     /// @param questionId The ID of the question
     /// @return The answer formatted as a bytes32
