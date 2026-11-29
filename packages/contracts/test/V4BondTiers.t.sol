@@ -97,6 +97,29 @@ contract V4BondTiersTest is Test {
         assertEq(uint256(rc.questions(qid).finalizeTs), t0 + TIMEOUT, "base timeout");
     }
 
+    // Regression: the value getAnswerFeeForBond tells you to send must reconstruct to a bond that is
+    // still valid, even when the fee has a rounding remainder and you target the exact minimum (2x).
+    function test_getAnswerFeeForBond_roundtrips_at_minimum() public {
+        bytes32 qid = _askWithBondTiers();
+        // First answer at 1001 (base tier, no fee): the next bond must be >= 2002, and 2002*10% rounds.
+        rc.submitAnswer{value: 1001}(qid, bytes32(uint256(1)), 0);
+        assertEq(rc.questions(qid).bond, 1001, "first bond");
+
+        uint256 targetBond = 2002; // exactly 2x the previous bond; crosses the 200% (+10% fee) tier
+        uint256 fee = rc.getAnswerFeeForBond(qid, targetBond);
+        assertEq(fee, 201, "fee rounded up (a floored 200 would reconstruct to 2001, one short)");
+
+        // Sending one less than the getter says (the old floored value 2202) reconstructs to 2001 < 2002.
+        vm.expectRevert(IRealityETHErrors.BondMustBeDoubleAtLeastPreviousBond.selector);
+        rc.submitAnswer{value: targetBond + fee - 1}(qid, bytes32(uint256(2)), 0);
+
+        // The value the getter actually tells you to send succeeds and credits at least the target bond.
+        (uint256 predicted,,,) = rc.getBondSettingsForValue(qid, targetBond + fee);
+        assertEq(predicted, targetBond, "getBondSettingsForValue agrees with submission");
+        rc.submitAnswer{value: targetBond + fee}(qid, bytes32(uint256(2)), 0);
+        assertEq(rc.questions(qid).bond, targetBond, "getter-driven value credits the target bond");
+    }
+
     // Bond tiers need a positive minBond (thresholds are a percentage of it).
     function test_bond_tiers_requires_minbond() public {
         // template with bond tiers but minBond left to the asker, who supplies 0

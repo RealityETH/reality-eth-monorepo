@@ -93,6 +93,29 @@ contract V4BondTiersERC20Test is Test {
         assertEq(uint256(rc.questions(qid).finalizeTs), t0 + TIMEOUT, "base timeout");
     }
 
+    // Regression: the value getAnswerFeeForBond tells you to send must reconstruct to a bond that is
+    // still valid, even when the fee has a rounding remainder and you target the exact minimum (2x).
+    function test_getAnswerFeeForBond_roundtrips_at_minimum() public {
+        uint256 id = rc.createTemplate(_uintTemplate(MIN_BOND), _bondTiers());
+        bytes32 qid =
+            rc.askQuestionERC20(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0), 0);
+        rc.submitAnswerERC20(qid, bytes32(uint256(1)), 0, 1001); // base tier, no fee
+        assertEq(rc.questions(qid).bond, 1001, "first bond");
+
+        uint256 targetBond = 2002; // exactly 2x the previous bond; crosses the 200% (+10% fee) tier
+        uint256 fee = rc.getAnswerFeeForBond(qid, targetBond);
+        assertEq(fee, 201, "fee rounded up (a floored 200 would reconstruct to 2001, one short)");
+
+        // Sending one less than the getter says (the old floored value 2202) reconstructs to 2001 < 2002.
+        vm.expectRevert(IRealityETHErrors.BondMustBeDoubleAtLeastPreviousBond.selector);
+        rc.submitAnswerERC20(qid, bytes32(uint256(2)), 0, targetBond + fee - 1);
+
+        (uint256 predicted,,,) = rc.getBondSettingsForValue(qid, targetBond + fee);
+        assertEq(predicted, targetBond, "getBondSettingsForValue agrees with submission");
+        rc.submitAnswerERC20(qid, bytes32(uint256(2)), 0, targetBond + fee);
+        assertEq(rc.questions(qid).bond, targetBond, "getter-driven value credits the target bond");
+    }
+
     function test_bond_tiers_requires_minbond() public {
         // template with bond tiers but minBond left to the asker, who supplies 0
         Template memory t = Template(

@@ -342,7 +342,10 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
                 break;
             }
         }
-        return targetBond * feePct / 100;
+        // Round the fee UP. The caller sends value = targetBond + fee, and submission reconstructs the
+        // bond as value * 100 / (100 + feePct) (floored); flooring the fee here too would make that land
+        // one short, so a caller targeting the exact minimum bond would revert. Over-paying by <1 is dust.
+        return (targetBond * feePct + 99) / 100;
     }
 
     // Validate bond tiers, up to 255 tiers may be defined.
