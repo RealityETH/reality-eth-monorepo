@@ -583,34 +583,45 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
         }
     }
 
-    // Validate an answer against the question's template. Applied to every answer,
-    // including arbitrator rulings (submitAnswerByArbitrator).
-    function _validateAnswer(bytes32 questionId, bytes32 answer) internal view {
+    /// @inheritdoc IRealityETHCore
+    function isProposedAnswerValid(bytes32 questionId, bytes32 answer) external view returns (bool) {
+        return _isAnswerValid(questionId, answer);
+    }
+
+    // The validity logic shared by _validateAnswer and the public isProposedAnswerValid getter. Pure
+    // template check: it does not consider the question's state (open/finalized) or the bond.
+    function _isAnswerValid(bytes32 questionId, bytes32 answer) internal view returns (bool) {
         // INVALID (0xff..ff) is always acceptable.
         if (answer == INVALID) {
-            return;
+            return true;
         }
         Question storage q = _questions[questionId];
         Template storage t = templateRegistry[q.templateId];
         // ANSWERED_TOO_SOON (0xff..fe) is a valid sentinel only when the template opts in.
         if (answer == UNRESOLVED_ANSWER) {
-            if (!t.hasAnsweredTooSoon) revert AnswerNotAllowedForTemplate();
-            return;
+            return t.hasAnsweredTooSoon;
         }
         AnswerType answerType = t.answerType;
         if (answerType == AnswerType.Bool) {
-            if (uint256(answer) > 1) revert AnswerNotAllowedForTemplate();
+            return uint256(answer) <= 1;
         } else if (answerType == AnswerType.Assertion) {
             // only "true"; INVALID and (if enabled) too-soon were already accepted above
-            if (uint256(answer) != 1) revert AnswerNotAllowedForTemplate();
+            return uint256(answer) == 1;
         } else if (answerType == AnswerType.SingleSelect) {
-            if (uint256(answer) >= q.outcomeCount) revert AnswerNotAllowedForTemplate();
+            return uint256(answer) < q.outcomeCount;
         } else if (answerType == AnswerType.MultipleSelect) {
             uint256 n = q.outcomeCount;
             // every set bit must index an outcome; reject any bit at or above n
-            if (n < 256 && (uint256(answer) >> n) != 0) revert AnswerNotAllowedForTemplate();
+            return n >= 256 || (uint256(answer) >> n) == 0;
         }
         // Uint / Datetime / Hash accept any bytes32.
+        return true;
+    }
+
+    // Validate an answer against the question's template. Applied to every answer,
+    // including arbitrator rulings (submitAnswerByArbitrator).
+    function _validateAnswer(bytes32 questionId, bytes32 answer) internal view {
+        if (!_isAnswerValid(questionId, answer)) revert AnswerNotAllowedForTemplate();
     }
 
     /// @inheritdoc IRealityETHCore

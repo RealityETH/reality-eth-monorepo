@@ -341,6 +341,19 @@ contract V4TemplateERC20Test is Test {
         );
     }
 
+    // --- isProposedAnswerValid: read-only mirror of the answer-submission validity check ---
+
+    function test_isProposedAnswerValid_mirrors_validation() public {
+        bytes32 qid = _ask(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        assertTrue(rc.isProposedAnswerValid(qid, bytes32(uint256(1))), "1 valid for bool");
+        assertFalse(rc.isProposedAnswerValid(qid, bytes32(uint256(2))), "2 invalid for bool");
+        assertTrue(rc.isProposedAnswerValid(qid, INVALID), "INVALID always valid");
+
+        // A submission the getter rejects reverts with the same validity error.
+        vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
+        rc.submitAnswerERC20(qid, bytes32(uint256(2)), 0, 1);
+    }
+
     // --- Asker-supplied description/category/lang (template tri-state: enabled but not preset) ---
 
     event LogNewQuestionMetadata(bytes32 indexed questionId, string description, string category, string lang);

@@ -439,6 +439,35 @@ contract V4TemplateTest is Test {
         assertEq(rc.getMinBond(qid), 0);
     }
 
+    // --- isProposedAnswerValid: read-only mirror of the answer-submission validity check ---
+
+    function test_isProposedAnswerValid_bool_and_sentinels() public {
+        // Default template 0 is Bool and opts into the too-soon sentinel.
+        bytes32 qid = _ask(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        assertTrue(rc.isProposedAnswerValid(qid, bytes32(uint256(0))), "0 valid for bool");
+        assertTrue(rc.isProposedAnswerValid(qid, bytes32(uint256(1))), "1 valid for bool");
+        assertFalse(rc.isProposedAnswerValid(qid, bytes32(uint256(2))), "2 invalid for bool");
+        assertTrue(rc.isProposedAnswerValid(qid, INVALID), "INVALID always valid");
+        assertTrue(rc.isProposedAnswerValid(qid, TOO_SOON), "too-soon valid when template opts in");
+
+        // A submission the getter rejects actually reverts with the same validity error.
+        vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
+        rc.submitAnswer{value: 1}(qid, bytes32(uint256(2)), 0);
+    }
+
+    function test_isProposedAnswerValid_single_select_and_banned_too_soon() public {
+        uint256 sid = rc.createTemplate(_selectTemplate(AnswerType.SingleSelect, _none()));
+        bytes32 sqid = _ask(sid, _one("Colour?"), _rgb(), arb, 30, 0, 0);
+        assertTrue(rc.isProposedAnswerValid(sqid, bytes32(uint256(2))), "last outcome index valid");
+        assertFalse(rc.isProposedAnswerValid(sqid, bytes32(uint256(3))), "index past outcomes invalid");
+
+        // _selectTemplate leaves hasAnsweredTooSoon false, so the sentinel is rejected.
+        uint256 nid = rc.createTemplate(_selectTemplate(AnswerType.Bool, _none()));
+        bytes32 nqid = _ask(nid, _one("Q?"), _none(), arb, 30, 0, 0);
+        assertFalse(rc.isProposedAnswerValid(nqid, TOO_SOON), "too-soon rejected when template opts out");
+        assertTrue(rc.isProposedAnswerValid(nqid, INVALID), "INVALID still valid");
+    }
+
     // --- Asker-supplied description/category/lang (template tri-state: enabled but not preset) ---
 
     event LogNewQuestionMetadata(bytes32 indexed questionId, string description, string category, string lang);
