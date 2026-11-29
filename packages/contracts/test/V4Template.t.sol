@@ -467,6 +467,89 @@ contract V4TemplateTest is Test {
         assertTrue(rc.isProposedAnswerValid(nqid, INVALID), "INVALID still valid");
     }
 
+    // --- reopenQuestion across the template-defined / question-defined field combinations ---
+
+    // A reopenable Bool template (opts into the too-soon sentinel) with the arbitrator/minBond either
+    // fixed by the template or left to the asker.
+    function _reopenableTemplate(bool arbFromTpl, address tArb, bool minBondFromTpl, uint256 tMin)
+        internal
+        pure
+        returns (Template memory)
+    {
+        return Template(
+            AnswerType.Bool,
+            0,
+            true, // hasAnsweredTooSoon -> can be settled too soon -> reopenable
+            false,
+            false,
+            false,
+            arbFromTpl,
+            minBondFromTpl,
+            arbFromTpl ? tArb : address(0),
+            minBondFromTpl ? tMin : 0,
+            _one(""),
+            _none(),
+            "",
+            "",
+            ""
+        );
+    }
+
+    function _settleTooSoon(bytes32 qid, uint256 bond) internal {
+        rc.submitAnswer{value: bond}(qid, TOO_SOON, 0);
+        vm.warp(block.timestamp + 31); // past the 30s timeout
+        assertTrue(rc.isSettledTooSoon(qid), "precondition: settled too soon");
+    }
+
+    // For each of the 4 combinations, create a template, ask (passing 0/empty for template-fixed fields
+    // and the chosen value for question-fixed ones, exactly as the ask API requires), settle it too soon,
+    // then reopen with the same args and assert the reopened question carries the same effective config.
+    function _checkReopenCombo(bool arbFromTpl, bool minBondFromTpl) internal {
+        address tArb = address(0xABCD); // template-fixed arbitrator
+        address qArb = address(0xBEEF); // question-supplied arbitrator
+        uint256 tMin = 50; // template-fixed minBond
+        uint256 qMin = 20; // question-supplied minBond
+
+        uint256 id = rc.createTemplate(_reopenableTemplate(arbFromTpl, tArb, minBondFromTpl, tMin));
+
+        address argArb = arbFromTpl ? address(0) : qArb; // 0 for template-fixed, value for question-fixed
+        uint256 argMin = minBondFromTpl ? 0 : qMin;
+        address effArb = arbFromTpl ? tArb : qArb;
+        uint256 effMin = minBondFromTpl ? tMin : qMin;
+
+        bytes32 qid = rc.askQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", argArb, 30, 0, 0, argMin));
+        assertEq(rc.getArbitrator(qid), effArb, "ask: effective arbitrator");
+        assertEq(rc.getMinBond(qid), effMin, "ask: effective minBond");
+
+        _settleTooSoon(qid, effMin == 0 ? 1 : effMin);
+
+        // Reopen with the identical args (new nonce) must succeed and reproduce the same effective config.
+        bytes32 rqid =
+            rc.reopenQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", argArb, 30, 0, 1, argMin), qid);
+        assertTrue(rqid != qid && rqid != bytes32(0), "reopened to a fresh question");
+        assertEq(rc.getArbitrator(rqid), effArb, "reopen: effective arbitrator preserved");
+        assertEq(rc.getMinBond(rqid), effMin, "reopen: effective minBond preserved");
+    }
+
+    function test_reopen_handles_all_template_question_combos() public {
+        _checkReopenCombo(false, false); // both question-defined
+        _checkReopenCombo(true, false); // template arbitrator, question minBond
+        _checkReopenCombo(false, true); // question arbitrator, template minBond
+        _checkReopenCombo(true, true); // both template-defined
+    }
+
+    // For a template-fixed field the reopener must pass the override value (0), exactly as at ask time --
+    // passing the effective template value is rejected, same as the ask-time OverrideNotAllowed guard.
+    function test_reopen_template_fixed_arbitrator_rejects_effective_value() public {
+        uint256 id = rc.createTemplate(_reopenableTemplate(true, address(0xABCD), false, 0));
+        bytes32 qid = rc.askQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", address(0), 30, 0, 0, 0));
+        _settleTooSoon(qid, 1);
+
+        // Passing the effective template arbitrator (not 0) does not match the stored per-question slot.
+        vm.expectRevert(IRealityETHErrors.ArbitratorMismatch.selector);
+        rc.reopenQuestion(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", address(0xABCD), 30, 0, 1, 0), qid);
+    }
+
     // --- Asker-supplied description/category/lang (template tri-state: enabled but not preset) ---
 
     event LogNewQuestionMetadata(bytes32 indexed questionId, string description, string category, string lang);
