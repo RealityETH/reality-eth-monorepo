@@ -354,6 +354,73 @@ contract V4TemplateERC20Test is Test {
         rc.submitAnswerERC20(qid, bytes32(uint256(2)), 0, 1);
     }
 
+    // --- reopenQuestionERC20 across the template-defined / question-defined field combinations ---
+
+    function _reopenableTemplate(bool arbFromTpl, address tArb, bool minBondFromTpl, uint256 tMin)
+        internal
+        pure
+        returns (Template memory)
+    {
+        return Template(
+            AnswerType.Bool,
+            0,
+            true, // hasAnsweredTooSoon -> reopenable
+            false,
+            false,
+            false,
+            arbFromTpl,
+            minBondFromTpl,
+            arbFromTpl ? tArb : address(0),
+            minBondFromTpl ? tMin : 0,
+            _one(""),
+            _none(),
+            "",
+            "",
+            ""
+        );
+    }
+
+    function _settleTooSoon(bytes32 qid, uint256 bond) internal {
+        rc.submitAnswerERC20(qid, TOO_SOON, 0, bond);
+        vm.warp(block.timestamp + 31);
+        assertTrue(rc.isSettledTooSoon(qid), "precondition: settled too soon");
+    }
+
+    function _checkReopenCombo(bool arbFromTpl, bool minBondFromTpl) internal {
+        address tArb = address(0xABCD);
+        address qArb = address(0xBEEF);
+        uint256 tMin = 50;
+        uint256 qMin = 20;
+
+        uint256 id = rc.createTemplate(_reopenableTemplate(arbFromTpl, tArb, minBondFromTpl, tMin));
+
+        address argArb = arbFromTpl ? address(0) : qArb;
+        uint256 argMin = minBondFromTpl ? 0 : qMin;
+        address effArb = arbFromTpl ? tArb : qArb;
+        uint256 effMin = minBondFromTpl ? tMin : qMin;
+
+        bytes32 qid =
+            rc.askQuestionERC20(AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", argArb, 30, 0, 0, argMin), 0);
+        assertEq(rc.getArbitrator(qid), effArb, "ask: effective arbitrator");
+        assertEq(rc.getMinBond(qid), effMin, "ask: effective minBond");
+
+        _settleTooSoon(qid, effMin == 0 ? 1 : effMin);
+
+        bytes32 rqid = rc.reopenQuestionERC20(
+            AskQuestionArgs(id, _one("Q?"), _none(), "", "", "", argArb, 30, 0, 1, argMin), qid, 0
+        );
+        assertTrue(rqid != qid && rqid != bytes32(0), "reopened to a fresh question");
+        assertEq(rc.getArbitrator(rqid), effArb, "reopen: effective arbitrator preserved");
+        assertEq(rc.getMinBond(rqid), effMin, "reopen: effective minBond preserved");
+    }
+
+    function test_reopen_handles_all_template_question_combos() public {
+        _checkReopenCombo(false, false);
+        _checkReopenCombo(true, false);
+        _checkReopenCombo(false, true);
+        _checkReopenCombo(true, true);
+    }
+
     // --- Asker-supplied description/category/lang (template tri-state: enabled but not preset) ---
 
     event LogNewQuestionMetadata(bytes32 indexed questionId, string description, string category, string lang);
