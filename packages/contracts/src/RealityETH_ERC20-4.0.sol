@@ -65,6 +65,14 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
         _;
     }
 
+    // A question exists once it has been created; timeout is always > 0 for a created question and 0
+    // otherwise, so it is the existence marker. Getters use this to avoid returning defaults (or a
+    // template-0-derived value) for a question that was never asked.
+    modifier questionMustExist(bytes32 questionId) {
+        if (_questions[questionId].timeout == 0) revert QuestionMustExist();
+        _;
+    }
+
     modifier stateOpen(bytes32 questionId) {
         if (_questions[questionId].timeout == 0) revert QuestionMustExist();
         if (_questions[questionId].isPendingArbitration) revert QuestionMustNotBePendingArbitration();
@@ -308,11 +316,17 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
 
     /// @inheritdoc IRealityETHCore_ERC20
     function getTemplateBondTiers(uint256 templateId) external view returns (BondTier[] memory) {
+        if (templateId >= nextTemplateID) revert TemplateMustExist();
         return templateBondTiers[templateId];
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getBondTiers(bytes32 questionId) external view returns (BondTier[] memory out) {
+    function getBondTiers(bytes32 questionId)
+        external
+        view
+        questionMustExist(questionId)
+        returns (BondTier[] memory out)
+    {
         BondTier[] storage tiers = templateBondTiers[_questions[questionId].templateId];
         out = new BondTier[](tiers.length + 1);
         out[0] = BondTier(100, 100, 0); // the implicit base tier at minBond
@@ -323,7 +337,12 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getTemplateForQuestion(bytes32 questionId) external view returns (Template memory) {
+    function getTemplateForQuestion(bytes32 questionId)
+        external
+        view
+        questionMustExist(questionId)
+        returns (Template memory)
+    {
         return templateRegistry[_questions[questionId].templateId];
     }
 
@@ -366,7 +385,12 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getAnswerFeeForBond(bytes32 questionId, uint256 targetBond) external view returns (uint256 fee) {
+    function getAnswerFeeForBond(bytes32 questionId, uint256 targetBond)
+        external
+        view
+        questionMustExist(questionId)
+        returns (uint256 fee)
+    {
         (uint256 feePct,) = _tierPctsForBond(questionId, targetBond);
         // Round the fee UP. The caller sends value = targetBond + fee, and submission reconstructs the
         // bond as value * 100 / (100 + feePct) (floored); flooring the fee here too would make that land
@@ -659,7 +683,12 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function isProposedAnswerValid(bytes32 questionId, bytes32 answer) external view returns (bool) {
+    function isProposedAnswerValid(bytes32 questionId, bytes32 answer)
+        external
+        view
+        questionMustExist(questionId)
+        returns (bool)
+    {
         return _isAnswerValid(questionId, answer);
     }
 
@@ -1152,57 +1181,57 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getContentHash(bytes32 questionId) public view returns (bytes32) {
+    function getContentHash(bytes32 questionId) public view questionMustExist(questionId) returns (bytes32) {
         return _questions[questionId].contentHash;
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getArbitrator(bytes32 questionId) public view returns (address) {
+    function getArbitrator(bytes32 questionId) public view questionMustExist(questionId) returns (address) {
         return _arbitratorOf(questionId);
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getOpeningTS(bytes32 questionId) public view returns (uint32) {
+    function getOpeningTS(bytes32 questionId) public view questionMustExist(questionId) returns (uint32) {
         return _questions[questionId].openingTs;
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getTimeout(bytes32 questionId) public view returns (uint32) {
+    function getTimeout(bytes32 questionId) public view questionMustExist(questionId) returns (uint32) {
         return _questions[questionId].timeout;
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getFinalizeTS(bytes32 questionId) public view returns (uint32) {
+    function getFinalizeTS(bytes32 questionId) public view questionMustExist(questionId) returns (uint32) {
         return _questions[questionId].finalizeTs;
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function isPendingArbitration(bytes32 questionId) public view returns (bool) {
+    function isPendingArbitration(bytes32 questionId) public view questionMustExist(questionId) returns (bool) {
         return _questions[questionId].isPendingArbitration;
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getBounty(bytes32 questionId) public view returns (uint256) {
+    function getBounty(bytes32 questionId) public view questionMustExist(questionId) returns (uint256) {
         return _questions[questionId].bounty;
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getBestAnswer(bytes32 questionId) public view returns (bytes32) {
+    function getBestAnswer(bytes32 questionId) public view questionMustExist(questionId) returns (bytes32) {
         return _questions[questionId].bestAnswer;
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getHistoryHash(bytes32 questionId) public view returns (bytes32) {
+    function getHistoryHash(bytes32 questionId) public view questionMustExist(questionId) returns (bytes32) {
         return _questions[questionId].historyHash;
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getBond(bytes32 questionId) public view returns (uint256) {
+    function getBond(bytes32 questionId) public view questionMustExist(questionId) returns (uint256) {
         return _questions[questionId].bond;
     }
 
     /// @inheritdoc IRealityETHCore_ERC20
-    function getMinBond(bytes32 questionId) public view returns (uint256) {
+    function getMinBond(bytes32 questionId) public view questionMustExist(questionId) returns (uint256) {
         return _minBondOf(questionId);
     }
 }

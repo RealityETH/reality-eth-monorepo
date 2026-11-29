@@ -522,6 +522,29 @@ contract V4TemplateTest is Test {
         assertTrue(rc.isProposedAnswerValid(nqid, INVALID), "INVALID still valid");
     }
 
+    // --- getters revert for a nonexistent question rather than returning defaults / template-0 data ---
+
+    function test_question_getters_revert_for_nonexistent() public {
+        bytes32 ghost = keccak256("does-not-exist");
+        vm.expectRevert(IRealityETHErrors.QuestionMustExist.selector);
+        rc.getBond(ghost);
+        vm.expectRevert(IRealityETHErrors.QuestionMustExist.selector);
+        rc.getArbitrator(ghost);
+        vm.expectRevert(IRealityETHErrors.QuestionMustExist.selector);
+        rc.isPendingArbitration(ghost);
+        vm.expectRevert(IRealityETHErrors.QuestionMustExist.selector);
+        rc.getTemplateForQuestion(ghost);
+        vm.expectRevert(IRealityETHErrors.QuestionMustExist.selector);
+        rc.getBondTiers(ghost);
+        vm.expectRevert(IRealityETHErrors.QuestionMustExist.selector);
+        rc.getAnswerFeeForBond(ghost, 1);
+        vm.expectRevert(IRealityETHErrors.QuestionMustExist.selector);
+        rc.isProposedAnswerValid(ghost, bytes32(0));
+
+        // isFinalized stays a non-reverting predicate: a question that doesn't exist is simply not finalized.
+        assertFalse(rc.isFinalized(ghost), "nonexistent question is not finalized");
+    }
+
     // --- MultipleSelect outcomes are capped below the reserved sentinels ---
 
     function test_multiselect_outcomes_capped_at_250() public {
