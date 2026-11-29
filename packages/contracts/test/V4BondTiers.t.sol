@@ -120,6 +120,31 @@ contract V4BondTiersTest is Test {
         assertEq(rc.questions(qid).bond, targetBond, "getter-driven value credits the target bond");
     }
 
+    // cancelArbitration must restore the current bond's tier-scaled timeout, not the base timeout.
+    function test_cancelArbitration_restores_tier_timeout() public {
+        bytes32 qid = _askWithBondTiers();
+        // value 2200 -> 220% of minBond -> tier (200, 200, 10): bond 2000, timeout x2 (200%).
+        rc.submitAnswer{value: 2200}(qid, bytes32(uint256(1)), 0);
+        assertEq(rc.questions(qid).bond, 2000, "bond sits in the x2-timeout tier");
+
+        vm.prank(arb);
+        rc.notifyOfArbitrationRequest(qid, address(this), type(uint256).max);
+        assertTrue(rc.isPendingArbitration(qid), "frozen pending arbitration");
+
+        vm.warp(block.timestamp + 5);
+        vm.prank(arb);
+        rc.cancelArbitration(qid);
+
+        assertFalse(rc.isPendingArbitration(qid), "no longer pending");
+        // The current bond's tier scales the timeout to 200%, so the fresh window is TIMEOUT * 2, not the
+        // base TIMEOUT.
+        assertEq(
+            uint256(rc.questions(qid).finalizeTs),
+            block.timestamp + uint256(TIMEOUT) * 2,
+            "cancel restores the tier-scaled window"
+        );
+    }
+
     // Bond tiers need a positive minBond (thresholds are a percentage of it).
     function test_bond_tiers_requires_minbond() public {
         // template with bond tiers but minBond left to the asker, who supplies 0
