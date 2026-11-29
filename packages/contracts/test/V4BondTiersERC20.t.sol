@@ -116,6 +116,30 @@ contract V4BondTiersERC20Test is Test {
         assertEq(rc.questions(qid).bond, targetBond, "getter-driven value credits the target bond");
     }
 
+    // cancelArbitration must restore the current bond's tier-scaled timeout, not the base timeout.
+    function test_cancelArbitration_restores_tier_timeout() public {
+        uint256 id = rc.createTemplate(_uintTemplate(MIN_BOND), _bondTiers());
+        bytes32 qid =
+            rc.askQuestionERC20(AskQuestionArgs(id, _one("Price?"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0), 0);
+        rc.submitAnswerERC20(qid, bytes32(uint256(1)), 0, 2200); // 220% -> tier (200,200,10): bond 2000, timeout x2
+        assertEq(rc.questions(qid).bond, 2000, "bond sits in the x2-timeout tier");
+
+        vm.prank(arb);
+        rc.notifyOfArbitrationRequest(qid, address(this), type(uint256).max);
+        assertTrue(rc.isPendingArbitration(qid), "frozen pending arbitration");
+
+        vm.warp(block.timestamp + 5);
+        vm.prank(arb);
+        rc.cancelArbitration(qid);
+
+        assertFalse(rc.isPendingArbitration(qid), "no longer pending");
+        assertEq(
+            uint256(rc.questions(qid).finalizeTs),
+            block.timestamp + uint256(TIMEOUT) * 2,
+            "cancel restores the tier-scaled window"
+        );
+    }
+
     function test_bond_tiers_requires_minbond() public {
         // template with bond tiers but minBond left to the asker, who supplies 0
         Template memory t = Template(

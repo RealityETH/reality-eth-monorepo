@@ -325,23 +325,36 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
         return (bond, fee, timeoutPct, effectiveTimeout);
     }
 
-    /// @inheritdoc IRealityETHCore_ERC20
-    function getAnswerFeeForBond(bytes32 questionId, uint256 targetBond) external view returns (uint256 fee) {
+    // The fee% and timeout% that apply to an already-derived bond: the highest tier whose bond threshold
+    // the bond meets, else the implicit base tier (0% fee, 100% timeout). This recovers the same
+    // percentages _applyBondTiers assigned when the answer was stored, so callers can look them up after
+    // the fact from the stored bond alone (e.g. cancelArbitration).
+    function _tierPctsForBond(bytes32 questionId, uint256 bond)
+        internal
+        view
+        returns (uint256 feePct, uint256 timeoutPct)
+    {
+        timeoutPct = 100; // implicit base tier [100, 100, 0]
         BondTier[] storage tiers = templateBondTiers[_questions[questionId].templateId];
         if (tiers.length == 0) {
-            return 0; // no fee
+            return (0, timeoutPct);
         }
-        // Try every bond tier until we find one that exceeds the bond tier
         uint256 minBond = _minBondOf(questionId);
-        uint256 feePct = 0;
         uint256 n = tiers.length;
         for (uint256 i = 0; i < n; i++) {
-            if (targetBond * 100 >= minBond * tiers[i].bondThresholdPct) {
+            // Each tier's threshold is a percentage of minBond; adopt the highest one the bond reaches.
+            if (bond * 100 >= minBond * tiers[i].bondThresholdPct) {
                 feePct = tiers[i].feePct;
+                timeoutPct = tiers[i].timeoutPct;
             } else {
                 break;
             }
         }
+    }
+
+    /// @inheritdoc IRealityETHCore_ERC20
+    function getAnswerFeeForBond(bytes32 questionId, uint256 targetBond) external view returns (uint256 fee) {
+        (uint256 feePct,) = _tierPctsForBond(questionId, targetBond);
         // Round the fee UP. The caller sends value = targetBond + fee, and submission reconstructs the
         // bond as value * 100 / (100 + feePct) (floored); flooring the fee here too would make that land
         // one short, so a caller targeting the exact minimum bond would revert. Over-paying by <1 is dust.
@@ -814,8 +827,11 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
         statePendingArbitration(questionId)
     {
         _questions[questionId].isPendingArbitration = false;
-        // forge-lint: disable-next-line(unsafe-typecast) -- safe until 2106; timeout capped at 1 year
-        _questions[questionId].finalizeTs = uint32(block.timestamp) + _questions[questionId].timeout;
+        // Re-extend by the current bond's tier-scaled timeout, not the base timeout, so the fresh window
+        // matches what a normal answer at this bond would get.
+        (, uint256 timeoutPct) = _tierPctsForBond(questionId, _questions[questionId].bond);
+        // forge-lint: disable-next-line(unsafe-typecast) -- safe until 2106; effective timeout capped at 1 year
+        _questions[questionId].finalizeTs = uint32(block.timestamp) + _effectiveTimeout(questionId, timeoutPct);
         emit LogCancelArbitration(questionId);
     }
 
