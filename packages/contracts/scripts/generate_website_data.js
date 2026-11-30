@@ -23,6 +23,7 @@ const install = process.argv.includes('--install');
 const chains       = JSON.parse(fs.readFileSync(path.join(project_base, 'generated/chains.json'),    'utf8'));
 const contracts    = JSON.parse(fs.readFileSync(path.join(project_base, 'generated/contracts.json'), 'utf8'));
 const factories    = JSON.parse(fs.readFileSync(path.join(project_base, 'generated/factories.json'), 'utf8'));
+const crowdfunds   = JSON.parse(fs.readFileSync(path.join(project_base, 'generated/crowdfunds.json'), 'utf8'));
 const tokens       = JSON.parse(fs.readFileSync(path.join(project_base, 'generated/tokens.json'),    'utf8'));
 const integrations = JSON.parse(fs.readFileSync(path.join(webroot,       'integrations.json'),        'utf8'));
 
@@ -60,7 +61,7 @@ for (const [chainId, chainContracts] of Object.entries(contracts)) {
     }
 }
 
-const data = { chains, contracts, factories, tokens, integrations, nativeTokenByChain, smallBondByChain, contractsByAddress };
+const data = { chains, contracts, factories, crowdfunds, tokens, integrations, nativeTokenByChain, smallBondByChain, contractsByAddress };
 const output = 'window.RealityWebsiteData = ' + JSON.stringify(data) + ';\n'
     // These helpers are self-contained (args + string ops only), so emitting their
     // source keeps the frontend in lock-step with the contracts package definition.

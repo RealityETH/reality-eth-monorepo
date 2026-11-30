@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// AUTO-GENERATES two files from contracts.json + chains.json:
+// AUTO-GENERATES two files from contracts.json + crowdfunds.json + chains.json:
 //   packages/indexer/active-chains.json      — chain list for sync.js ACTIVE_CHAINS
 //   packages/indexer/scripts/chains-config.json — chain/explorer config for fetch-event-blocks.js
 //
@@ -13,6 +13,7 @@ const path = require('path');
 
 const contractsDir = path.resolve(__dirname, '..');
 const contracts    = JSON.parse(fs.readFileSync(path.join(contractsDir, 'generated/contracts.json'), 'utf8'));
+const crowdfunds   = JSON.parse(fs.readFileSync(path.join(contractsDir, 'generated/crowdfunds.json'), 'utf8'));
 const chains       = JSON.parse(fs.readFileSync(path.join(contractsDir, 'generated/chains.json'), 'utf8'));
 const supported    = JSON.parse(fs.readFileSync(path.join(contractsDir, 'chains/supported.json'), 'utf8'));
 
@@ -74,6 +75,13 @@ for (const chainId of indexedIds) {
   if (!entries.length) continue;
   entries.sort((a, b) => a.startBlock - b.startBlock);
 
+  // RealityETH_Crowdfund, if deployed on this chain. Kept out of addresses[], which sync.js
+  // decodes as RealityETH contracts, but listed for the sparse block index.
+  const cf = crowdfunds[String(chainId)];
+  const crowdfund = cf?.address ? { address: cf.address.toLowerCase(), startBlock: cf.block || 0 } : null;
+  const explorerContracts = entries.map(e => ({ address: e.address, startBlock: e.startBlock, name: e.label }));
+  if (crowdfund) explorerContracts.push({ ...crowdfund, name: 'crowdfund' });
+
   // active-chains.json entry (consumed by sync.js mkChain).
   activeChains.push({
     id:             chainId,
@@ -82,6 +90,7 @@ for (const chainId of indexedIds) {
     noExplorerRefresh: !!sup.no_explorer_refresh,
     startBlock:     entries[0].startBlock,
     addresses:      entries.map(e => e.address),
+    ...(crowdfund && { crowdfund }),
   });
 
   // chains-config.json entry (consumed by fetch-event-blocks.js).
@@ -97,7 +106,7 @@ for (const chainId of indexedIds) {
     apiUrl,
     apiKeyEnv,
     apiKeyRequired: apiKeyReq,
-    contracts:      entries.map(e => ({ address: e.address, startBlock: e.startBlock, name: e.label })),
+    contracts:      explorerContracts,
   };
 }
 

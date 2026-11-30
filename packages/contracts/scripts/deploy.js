@@ -98,7 +98,11 @@ function constructContractTemplate(contract_name) {
         try {
             abi = JSON.parse(fs.readFileSync(project_base + '/abi/solc-0.8.6/'+contract_name+'.abi.json'));
         } catch(e) {
-            abi = JSON.parse(fs.readFileSync(project_base + '/abi/solc-0.8.10/'+contract_name+'.abi.json'));
+            try {
+                abi = JSON.parse(fs.readFileSync(project_base + '/abi/solc-0.8.10/'+contract_name+'.abi.json'));
+            } catch(e) {
+                abi = JSON.parse(fs.readFileSync(project_base + '/abi/solc-0.8.20/'+contract_name+'.abi.json'));
+            }
         }
     }
     const bytecode = fs.readFileSync(project_base + '/bytecode/'+contract_name+'.bin', 'utf8').replace(/\n/, ''); 
@@ -112,7 +116,8 @@ function constructContractTemplate(contract_name) {
 
 function usage_error(msg) {
     msg = msg + "\n";
-    msg += "Usage: node deploy.js <RealityETH|Arbitrator|ERC20|Factory> <version> <chain_name> <token_name> [<dispute_fee>] [<arbitrator_owner>]";
+    msg += "Usage: node deploy.js <RealityETH|Arbitrator|ERC20|Factory> <version> <chain_name> <token_name> [<dispute_fee>] [<arbitrator_owner>]\n";
+    msg += "       node deploy.js Crowdfund - <chain_name>";
     throw msg;
 }
 
@@ -145,19 +150,22 @@ if (!chain_id) {
     usage_error("Network unknown");
 }
 
-if (token_name == undef) {
+// RealityETH_Crowdfund is one contract per chain that serves every token, so it takes no token.
+const is_crowdfund = (task == 'Crowdfund');
+
+if (token_name == undef && !is_crowdfund) {
     usage_error("token_name not supplied");
 }
 
 var token_address;
 
-const token_info = rc.tokenConfig(token_name, chain_id);
-if (!token_info) {
+const token_info = is_crowdfund ? null : rc.tokenConfig(token_name, chain_id);
+if (!token_info && !is_crowdfund) {
     usage_error("token not found, please configure it first");
 }
 
 console.log('token', token_info);
-if (isERC20()) {
+if (token_info && isERC20()) {
     token_address = token_info.address; 
 }
 
@@ -171,7 +179,9 @@ if (arbitrator_owner == undef) {
 
 const priv = fs.readFileSync(secrets_dir + '/' + chain + '.sec', 'utf8').replace(/\n/, '')
 
-ensure_chain_directory_exists(chain_id, token_name);
+if (!is_crowdfund) {
+    ensure_chain_directory_exists(chain_id, token_name);
+}
 
 if (task == 'RealityETH') {
     deployRealityETH();
@@ -181,6 +191,8 @@ if (task == 'RealityETH') {
     deployERC20();
 } else if (task == 'Factory') {
     deployFactory();
+} else if (is_crowdfund) {
+    deployCrowdfund();
 }
 
 function ensure_chain_directory_exists(chain, token) {
@@ -444,4 +456,28 @@ async function deployFactory() {
         });
 
     });
+}
+
+async function deployCrowdfund() {
+    const tmpl = 'RealityETH_Crowdfund';
+    const dir = project_base + '/chains/crowdfunds/' + chain_id;
+    const file = dir + '/' + tmpl + '.json';
+    if (fs.existsSync(file)) {
+        throw new Error('RealityETH_Crowdfund is already deployed on this chain, see ' + file);
+    }
+
+    const provider = provider_for_chain();
+    const t = constructContractTemplate(tmpl);
+    const signer = new ethers.Wallet(priv, provider);
+    const confac = new ethers.ContractFactory(t.abi, t.bytecode, signer);
+    console.log('deploying RealityETH_Crowdfund (from address ' + signer.address + ')');
+
+    const feeOverrides = await waitForGas(provider);
+    const result = await confac.deploy({ ...defaultConfigs, ...feeOverrides });
+    console.log('deploying at address', result.address, 'with tx', result.deployTransaction.hash);
+    const receipt = await result.deployTransaction.wait();
+
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ address: result.address, block: receipt.blockNumber }, null, 4));
+    console.log('wrote file', file);
 }
