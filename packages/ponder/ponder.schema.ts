@@ -154,3 +154,28 @@ export const claim = onchainTable(
     questionIdx:   index().on(table.questionId),
   })
 );
+
+// Crowdfunds opened on a chain's RealityETH_Crowdfund contract. Only the terms, which never
+// change; deposits and payouts are read from the contract.
+export const crowdfund = onchainTable(
+  "crowdfund",
+  (p) => ({
+    id: p.text().primaryKey(),
+    crowdfundId: p.hex().notNull(),
+    contract: p.hex().notNull(),
+    chainId: p.integer().notNull(),
+    questionId: p.text().notNull(),
+    answer: p.hex().notNull(),
+    bond: p.bigint().notNull(),
+    maxPrevious: p.bigint().notNull(),
+    token: p.hex().notNull(),
+    createdBlock: p.bigint().notNull(),
+    createdLogIndex: p.bigint().notNull(),
+    createdTxHash: p.hex().notNull(),
+    createdTimestamp: p.bigint().notNull(),
+  }),
+  (table) => ({
+    questionIdx:   index().on(table.questionId),
+    chainIdx:      index().on(table.chainId),
+  })
+);

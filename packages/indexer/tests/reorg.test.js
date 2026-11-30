@@ -7,7 +7,7 @@ import pg from 'pg';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { onLogNewAnswer, recomputeQuestionState, ReorgDetected } from '../sync.js';
+import { onLogNewAnswer, onCrowdfundCreated, recomputeQuestionState, performReorgRollback, ReorgDetected } from '../sync.js';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: join(__dir, '../.env.local') });
@@ -273,6 +273,36 @@ test('recomputeQuestionState rebuilds cumulative_bonds and scheduled_finalizatio
     assert.equal(q.rows[0].current_answer_bond, '1000');
     assert.equal(q.rows[0].scheduled_finalization_timestamp,
                  String(1700001000n + TIMEOUT));
+  } finally {
+    await client.query('ROLLBACK');
+    client.release();
+  }
+});
+
+test('crowdfund creation is indexed under its question and removed by a reorg rollback', async () => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const CROWDFUND = '0xc0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff';
+    const CF_ID     = '0x' + '33'.repeat(32);
+    const args = {
+      crowdfundId: CF_ID, realityETH: CONTRACT.toUpperCase().replace('0X', '0x'), questionId: QUESTION_H,
+      answer: YES, bond: 2_000n, maxPrevious: 1_000n,
+      token: '0x0000000000000000000000000000000000000000',
+    };
+    const log = { ...makeLog('0x' + 'cc'.repeat(32), 200, 3), address: CROWDFUND };
+    await onCrowdfundCreated(client, log, args, CHAIN_ID, 1_700_000_000);
+    await onCrowdfundCreated(client, log, args, CHAIN_ID, 1_700_000_000);
+
+    const rows = await client.query(`SELECT * FROM reality.crowdfund WHERE question_id = $1`, [Q_ID]);
+    assert.equal(rows.rows.length, 1, 'replayed log must not duplicate the crowdfund');
+    assert.equal(rows.rows[0].id, `${CROWDFUND}-${CF_ID}`);
+    assert.equal(rows.rows[0].bond, '2000');
+    assert.equal(rows.rows[0].max_previous, '1000');
+
+    await performReorgRollback(client, CHAIN_ID, 200);
+    const after = await client.query(`SELECT 1 FROM reality.crowdfund WHERE question_id = $1`, [Q_ID]);
+    assert.equal(after.rows.length, 0, 'crowdfund from the reorged block must be removed');
   } finally {
     await client.query('ROLLBACK');
     client.release();

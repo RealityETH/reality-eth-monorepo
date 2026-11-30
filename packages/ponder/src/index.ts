@@ -1,5 +1,5 @@
 import { ponder } from "ponder:registry";
-import { question, response, template, claim } from "ponder:schema";
+import { question, response, template, claim, crowdfund } from "ponder:schema";
 import { populatedJSONForTemplate, resolveTemplateText, stripNullBytes } from "./lib/parseQuestion";
 import { bondToUsdBigInt } from "./lib/bondToUsd";
 import { keccak256, encodePacked } from "viem";
@@ -17,10 +17,12 @@ function templateKey(
   return `${chainId}-${contract.toLowerCase()}-${templateIdNum}`;
 }
 
-// All contract groups share the same event interface. Derived from ponder.config.ts at startup
-// so new contracts are automatically covered when the config is regenerated.
+const CROWDFUND = "RealityETH_Crowdfund";
+
+// All RealityETH contract groups share the same event interface. Derived from ponder.config.ts at
+// startup so new contracts are automatically covered when the config is regenerated.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-for (const name of Object.keys(ponderConfig.contracts) as any[]) {
+for (const name of Object.keys(ponderConfig.contracts).filter((n) => n !== CROWDFUND) as any[]) {
 
   // ── Templates ────────────────────────────────────────────────────────────
 
@@ -267,5 +269,32 @@ for (const name of Object.keys(ponderConfig.contracts) as any[]) {
       updatedBlock: event.block.number,
       updatedTimestamp: event.block.timestamp,
     });
+  });
+}
+
+// ── Crowdfunds (only present in the config on chains with a RealityETH_Crowdfund deployment) ──
+
+if (CROWDFUND in ponderConfig.contracts) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ponder.on(`${CROWDFUND}:CrowdfundCreated` as any, async ({ event, context }: any) => {
+    const { crowdfundId, realityETH, questionId, answer, bond, maxPrevious, token } = event.args;
+    await context.db
+      .insert(crowdfund)
+      .values({
+        id: `${event.log.address.toLowerCase()}-${crowdfundId}`,
+        crowdfundId,
+        contract: event.log.address,
+        chainId: context.chain.id,
+        questionId: cqId(realityETH, questionId),
+        answer,
+        bond,
+        maxPrevious,
+        token,
+        createdBlock: event.block.number,
+        createdLogIndex: BigInt(event.log.logIndex),
+        createdTxHash: event.transaction.hash,
+        createdTimestamp: event.block.timestamp,
+      })
+      .onConflictDoNothing();
   });
 }

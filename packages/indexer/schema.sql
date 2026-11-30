@@ -118,6 +118,35 @@ CREATE TABLE IF NOT EXISTS reality.claim (
 CREATE INDEX IF NOT EXISTS reality_c_user     ON reality.claim (user);
 CREATE INDEX IF NOT EXISTS reality_c_question ON reality.claim (question_id);
 
+-- Crowdfunds opened on the chain's RealityETH_Crowdfund contract (CrowdfundCreated).
+-- Only the terms, which never change; deposits and payouts are read from the contract.
+CREATE TABLE IF NOT EXISTS reality.crowdfund (
+  id                text          PRIMARY KEY,
+  crowdfund_id      text          NOT NULL,
+  contract          text          NOT NULL,
+  chain_id          integer       NOT NULL,
+  question_id       text          NOT NULL,
+  answer            text          NOT NULL,
+  bond              numeric(78,0) NOT NULL,
+  max_previous      numeric(78,0) NOT NULL,
+  token             text          NOT NULL,
+  created_block     numeric(78,0) NOT NULL,
+  created_log_index numeric(78,0) NOT NULL,
+  created_tx_hash   text          NOT NULL,
+  created_timestamp numeric(78,0) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS reality_cf_question ON reality.crowdfund (question_id);
+CREATE INDEX IF NOT EXISTS reality_cf_chain    ON reality.crowdfund (chain_id);
+
+-- One row per chain once its RealityETH_Crowdfund contract has been scanned from its
+-- deployment block up to where the main sync already was when the contract was configured.
+CREATE TABLE IF NOT EXISTS reality.crowdfund_backfill (
+  chain_id   integer PRIMARY KEY,
+  contract   text    NOT NULL,
+  done_block bigint  NOT NULL
+);
+
 -- One row per chain; last_block is the highest block fully processed.
 CREATE TABLE IF NOT EXISTS reality.sync_state (
   chain_id   integer PRIMARY KEY,

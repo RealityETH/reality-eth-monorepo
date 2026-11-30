@@ -1,6 +1,6 @@
 // sync.js — Reality.eth event indexer: catch-up and ongoing sync.
 // Reads sync state from reality.sync_state, fetches events via eth_getLogs,
-// updates reality.question / response / template / claim tables.
+// updates reality.question / response / template / claim / crowdfund tables.
 import { decodeEventLog, keccak256, encodePacked } from 'viem';
 import pg from 'pg';
 import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'fs';
@@ -30,6 +30,10 @@ const BUILTIN_TEMPLATES = preloadedTemplateContents();
 
 const ABI = JSON.parse(
   readFileSync(join(__dir, '../contracts/abi/solc-0.8.6/RealityETH-3.2.abi.json'), 'utf8')
+);
+
+const CROWDFUND_ABI = JSON.parse(
+  readFileSync(join(__dir, '../contracts/abi/solc-0.8.20/RealityETH_Crowdfund.abi.json'), 'utf8')
 );
 
 const CONTRACT_TOKEN_LOOKUP = JSON.parse(
@@ -125,6 +129,9 @@ function loadSparseIndex() {
   try {
     const blocks = JSON.parse(readFileSync(sparseIndexFile('known-event-blocks'), 'utf8'));
     const meta   = JSON.parse(readFileSync(sparseIndexFile('known-event-blocks-meta'), 'utf8'));
+    const lowerMeta = Object.fromEntries(Object.entries(meta).map(([chain, contracts]) => [
+      chain, Object.fromEntries(Object.entries(contracts).map(([a, h]) => [a.toLowerCase(), h])),
+    ]));
     // Compute min HWM per chain (worst-case across contracts)
     const hwm = Object.fromEntries(
       Object.entries(meta).map(([chain, contracts]) => [
@@ -133,10 +140,10 @@ function loadSparseIndex() {
     );
     console.log('Sparse block index loaded:', Object.entries(blocks).map(
       ([c, b]) => `${c}:${b.length}`).join(' '));
-    return { blocks, hwm };
+    return { blocks, hwm, meta: lowerMeta };
   } catch {
     console.log('No sparse block index found — all ranges will use getLogs');
-    return { blocks: {}, hwm: {} };
+    return { blocks: {}, hwm: {}, meta: {} };
   }
 }
 
@@ -158,7 +165,7 @@ function getKnownBlocksInRange(sorted, from, to) {
 // batchSize: proven getLogs range for each chain's wide (Infura/public) URL.
 // Override per chain via BATCH_SIZE_{chainId} env var.
 
-function mkChain(id, name, batchDefault, startBlock, addresses) {
+function mkChain(id, name, batchDefault, startBlock, addresses, crowdfund) {
   const local  = process.env[`PONDER_RPC_URL_${id}_LOCAL`];
   const narrow = process.env[`PONDER_RPC_URL_${id}`];
   const wide   = process.env[`PONDER_RPC_URL_${id}_WIDE`] || narrow;
@@ -171,6 +178,7 @@ function mkChain(id, name, batchDefault, startBlock, addresses) {
     sparseDelay: Number(process.env[`SPARSE_DELAY_${id}`]) || 0,
     batchDelay:  Number(process.env[`BATCH_DELAY_${id}`])  || 0,
     startBlock, addresses,
+    crowdfund: crowdfund ?? null, // { address, startBlock } of RealityETH_Crowdfund, if deployed
   };
 }
 
@@ -178,7 +186,7 @@ function mkChain(id, name, batchDefault, startBlock, addresses) {
 // packages/contracts/scripts/generate_indexer_config.js — do not edit manually.
 const ACTIVE_CHAINS = Object.fromEntries(
   CHAIN_SPECS
-    .map(s => mkChain(s.id, s.name, s.batchSize, s.startBlock, s.addresses))
+    .map(s => mkChain(s.id, s.name, s.batchSize, s.startBlock, s.addresses, s.crowdfund))
     .filter(Boolean)
     .map(c => [c.chainId, c])
 );
@@ -197,6 +205,15 @@ const TOPIC0_FILTER = ABI
   .map(item => keccak256(enc.encode(
     `${item.name}(${item.inputs.map(i => i.type).join(',')})`
   )));
+
+// RealityETH_Crowdfund: only crowdfund creation is indexed. Its other events change
+// balances that the frontend reads from the contract itself.
+const CROWDFUND_HANDLED_EVENTS = new Set(['CrowdfundCreated']);
+TOPIC0_FILTER.push(...CROWDFUND_ABI
+  .filter(item => item.type === 'event' && CROWDFUND_HANDLED_EVENTS.has(item.name))
+  .map(item => keccak256(enc.encode(
+    `${item.name}(${item.inputs.map(i => i.type).join(',')})`
+  ))));
 
 // ── RPC helpers ────────────────────────────────────────────────────────────────
 
@@ -297,7 +314,7 @@ async function fetchLogs(chain, from, to, urls = chain.wideUrls) {
   return jsonrpc(urls, 'eth_getLogs', [{
     fromBlock: '0x' + from.toString(16),
     toBlock:   '0x' + to.toString(16),
-    address:   chain.addresses,
+    address:   chain.crowdfund ? [...chain.addresses, chain.crowdfund.address] : chain.addresses,
     topics:    [TOPIC0_FILTER],
   }]);
 }
@@ -548,6 +565,10 @@ async function performReorgRollback(db, chainId, conflictBlock) {
   );
   await db.query(
     `DELETE FROM reality.template WHERE chain_id = $1 AND created_block >= $2`,
+    [chainId, conflictBlock]
+  );
+  await db.query(
+    `DELETE FROM reality.crowdfund WHERE chain_id = $1 AND created_block >= $2`,
     [chainId, conflictBlock]
   );
 
@@ -837,6 +858,22 @@ async function onLogReopenQuestion(db, log, args, chainId, blockTs) {
   `, [qId(addr, args.reopened_question_id), block, blockTs, id]);
 }
 
+async function onCrowdfundCreated(db, log, args, chainId, blockTs) {
+  const addr = log.address.toLowerCase();
+  await db.query(`
+    INSERT INTO reality.crowdfund (id, crowdfund_id, contract, chain_id, question_id, answer, bond, max_previous,
+      token, created_block, created_log_index, created_tx_hash, created_timestamp)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+    ON CONFLICT (id) DO NOTHING
+  `, [
+    `${addr}-${args.crowdfundId}`, args.crowdfundId, addr, chainId,
+    qId(args.realityETH, args.questionId), args.answer,
+    args.bond.toString(), args.maxPrevious.toString(),
+    args.token.toLowerCase(),
+    parseInt(log.blockNumber, 16), parseInt(log.logIndex, 16), log.transactionHash, blockTs,
+  ]);
+}
+
 const HANDLERS = {
   LogNewTemplate:                  onLogNewTemplate,
   LogNewQuestion:                  onLogNewQuestion,
@@ -849,7 +886,49 @@ const HANDLERS = {
   LogFundAnswerBounty:             onLogFundAnswerBounty,
   LogClaim:                        onLogClaim,
   LogReopenQuestion:               onLogReopenQuestion,
+  CrowdfundCreated:                onCrowdfundCreated,
 };
+
+// ── Crowdfund backfill ─────────────────────────────────────────────────────────
+// A RealityETH_Crowdfund deployment is usually registered after the main sync has
+// already passed its deployment block. The first time a chain's crowdfund contract is
+// seen, scan its CrowdfundCreated events up to where the main sync was; the main sync
+// covers everything after that.
+
+const CROWDFUND_CREATED_TOPIC = (() => {
+  const ev = CROWDFUND_ABI.find(item => item.type === 'event' && item.name === 'CrowdfundCreated');
+  return keccak256(enc.encode(`${ev.name}(${ev.inputs.map(i => i.type).join(',')})`));
+})();
+
+async function backfillCrowdfund(pool, chain, lastBlock) {
+  const cf = chain.crowdfund;
+  if (!cf) return;
+  const done = await pool.query(
+    `SELECT 1 FROM reality.crowdfund_backfill WHERE chain_id = $1 AND contract = $2`,
+    [chain.chainId, cf.address]
+  );
+  if (done.rows.length) return;
+  for (let from = cf.startBlock; from <= lastBlock; from += chain.batchSize) {
+    const to = Math.min(from + chain.batchSize - 1, lastBlock);
+    const logs = await jsonrpc(chain.wideUrls, 'eth_getLogs', [{
+      fromBlock: '0x' + from.toString(16),
+      toBlock:   '0x' + to.toString(16),
+      address:   cf.address,
+      topics:    [CROWDFUND_CREATED_TOPIC],
+    }]);
+    if (!logs.length) continue;
+    const blockData = await fetchBlockTimestamps(chain, [...new Set(logs.map(l => parseInt(l.blockNumber, 16)))]);
+    for (const log of logs) {
+      const { args } = decodeEventLog({ abi: CROWDFUND_ABI, data: log.data, topics: log.topics });
+      await onCrowdfundCreated(pool, log, args, chain.chainId, blockData[parseInt(log.blockNumber, 16)].ts);
+    }
+  }
+  await pool.query(`
+    INSERT INTO reality.crowdfund_backfill (chain_id, contract, done_block) VALUES ($1, $2, $3)
+    ON CONFLICT (chain_id) DO UPDATE SET contract = EXCLUDED.contract, done_block = EXCLUDED.done_block
+  `, [chain.chainId, cf.address, lastBlock]);
+  console.log(`[${chain.name}] crowdfund backfill done up to block ${lastBlock}`);
+}
 
 // ── Sync loop ──────────────────────────────────────────────────────────────────
 
@@ -861,12 +940,17 @@ async function syncChain(pool, chain) {
   const fromBlock = stateRow.rows.length
     ? Number(stateRow.rows[0].last_block) + 1
     : chain.startBlock;
+  await backfillCrowdfund(pool, chain, fromBlock - 1);
 
   const headBlock = await getBlockNumber(chain);
   if (fromBlock > headBlock) return; // nothing new
 
   const knownBlocks = SPARSE.blocks[chain.name] ?? [];
-  const hwm         = SPARSE.hwm[chain.name]    ?? 0;
+  let hwm           = SPARSE.hwm[chain.name]    ?? 0;
+  // A crowdfund contract the sparse index does not cover yet is fetched with full ranges
+  // from its deployment block, so its events are never skipped below the HWM.
+  const cf = chain.crowdfund;
+  if (cf && SPARSE.meta[chain.name]?.[cf.address] == null) hwm = Math.min(hwm, cf.startBlock - 1);
 
   let synced = fromBlock;
   let firstBatch = true;
@@ -948,7 +1032,8 @@ async function syncChain(pool, chain) {
           for (const log of logs) {
             let decoded;
             try {
-              decoded = decodeEventLog({ abi: ABI, data: log.data, topics: log.topics });
+              const abi = log.address.toLowerCase() === chain.crowdfund?.address ? CROWDFUND_ABI : ABI;
+              decoded = decodeEventLog({ abi, data: log.data, topics: log.topics });
             } catch (e) {
               console.warn(`Failed to decode log at ${log.blockNumber}:${log.logIndex}:`, e.message);
               continue;
@@ -1110,4 +1195,4 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch(e => { console.error('Fatal:', e); process.exit(1); });
 }
 
-export { onLogNewAnswer, recomputeQuestionState, performReorgRollback, ReorgDetected, confirmBlocks, bulkConfirmOldBlocks, ACTIVE_CHAINS };
+export { onLogNewAnswer, onCrowdfundCreated, recomputeQuestionState, performReorgRollback, ReorgDetected, confirmBlocks, bulkConfirmOldBlocks, ACTIVE_CHAINS };
