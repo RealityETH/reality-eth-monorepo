@@ -3175,6 +3175,7 @@ async function main(hintAddr) {
   let _claimHash;   // RPC-path only: cached getHistoryHash result (undefined=not yet fetched, null=failure)
   let countdownPollStarted = false;
   let walletHookSet = false;
+  let crowdfundPanel = null;  // set once contract meta (token, decimals) is known
 
   _renderDynamic = function() {
     const finalized  = isFinalized(data.finalizeTS) && !data.isPendingArbitration;
@@ -3208,6 +3209,7 @@ async function main(hintAddr) {
     renderHistory(data);
     renderClaimHistory(data);
     renderStatusCard(data);
+    crowdfundPanel?.update(data, walletAddr);
 
     // Answer form — rebuild only when the question state changes so in-progress
     // user input isn't wiped on routine updates (e.g. background event fetches).
@@ -3488,6 +3490,16 @@ async function main(hintAddr) {
   await contractsMetaPromise;
   renderWarnings(data);
   renderSnapshotPanel(data.qjson?.title || ''); // async, non-blocking
+  crowdfundPanel = window.RealityCrowdfund?.mount(qPage.querySelector('#crowdfund-section'), {
+    chainId: CHAIN_ID, contract: CONTRACT, questionId: QUESTION_ID,
+    readProvider, rpcUrl: publicRpcUrl, invalidValue: INVALID,
+    token: () => ({ symbol: metaToken, decimals: metaDecimals, address: metaTokenAddress }),
+    el, addrLinks, formatEth, formatBond, showTxError, runTx, runTxWithERC20Approval,
+    isFinalized, isBeforeOpening, answerToBytes32,
+    answerLabel: b => bytes32ToLabel(b, data.qjson) || b,
+    answerColorClass: b => answerColorClass(b, data.qjson),
+    connect: () => RealityWallet.connectWallet(addr => window._globalWalletChange?.(addr)),
+  }) || null;
   lastFormState = null; // force form rebuild now that metaMajorVersion is available
   _renderDynamic();
 

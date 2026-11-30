@@ -68,15 +68,15 @@
 
   // Script lists: route-specific scripts are preloaded & executed first;
   // background scripts are loaded after boot for subsequent navigation.
-  var V = '?v=169';
+  var V = '?v=170';
   var all = [M, DP,
-    'js/question.js'+V, 'js/account.js'+V, 'js/notifications-view.js'+V,
+    'js/crowdfund.js'+V, 'js/question.js'+V, 'js/account.js'+V, 'js/notifications-view.js'+V,
     'js/watches-view.js'+V, 'js/watch-configure-view.js'+V, 'js/contract-view.js'+V,
     'js/guide-view.js'+V, 'js/docs-view.js'+V, 'js/templates-view.js'+V, 'js/template-view.js'+V, 'js/ask-view.js'+V,
     'js/rpc-browse-view.js'+V];
 
   var route =
-    /^#!?\/network\/\d+\/question\//.test(h)  ? [M, DP, 'js/question.js'+V] :
+    /^#!?\/network\/\d+\/question\//.test(h)  ? [M, DP, 'js/crowdfund.js'+V, 'js/question.js'+V] :
     /^#!?\/account(\/|$|\?)/.test(h)          ? ['js/account.js'+V] :
     /^#!?\/network\/\d+\/contract\//.test(h)  ? ['js/contract-view.js'+V] :
     /^#!?\/template(\/|$)/.test(h)            ? [M, DP, 'js/template-view.js'+V] :
@@ -913,6 +913,26 @@
   .claim-date { color: var(--text-dim); font-size: 11px; white-space: nowrap; }
   .claim-button { width: 100%; padding: 9px; background: var(--green); border: none; border-radius: var(--radius-sm); color: var(--bg); font-size: 13px; font-weight: 600; cursor: pointer; transition: opacity 0.15s; }
   .claim-button:hover { opacity: 0.88; }
+  .cf-intro { font-size: 12px; color: var(--text-muted); margin-bottom: 12px; }
+  .cf-list { display: flex; flex-direction: column; gap: 10px; }
+  .cf-empty { font-size: 12px; color: var(--text-dim); }
+  .cf-row { padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); display: flex; flex-direction: column; gap: 6px; }
+  .cf-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+  .cf-bond { font-weight: 600; white-space: nowrap; }
+  .cf-bar { height: 4px; background: var(--border-subtle); border-radius: 2px; overflow: hidden; }
+  .cf-bar-fill { height: 100%; background: var(--accent); }
+  .cf-status { font-size: 12px; color: var(--text-muted); }
+  .cf-meta { font-size: 11px; color: var(--text-dim); }
+  .cf-mine { color: var(--text-muted); }
+  .cf-actions { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+  .cf-deposit { display: flex; gap: 6px; }
+  .cf-deposit .btn-post { width: auto; padding: 7px 14px; }
+  .cf-withdraw { padding: 7px; background: none; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-muted); font-size: 12px; cursor: pointer; }
+  .cf-withdraw:hover { color: var(--text); }
+  .cf-open-form { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+  .cf-open-title { font-size: 13px; font-weight: 600; }
+  .cf-field { display: flex; flex-direction: column; gap: 4px; }
+  .cf-field-label { font-size: 12px; color: var(--text-muted); }
   .meta-list { display: flex; flex-direction: column; gap: 10px; }
   .meta-row  { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; }
   .meta-key  { color: var(--text-dim); flex-shrink: 0; }
@@ -1633,7 +1653,7 @@
   }
   .help-icon:hover .help-tooltip, .help-icon:focus .help-tooltip { display: block; }
 </style>
-<script defer src="js/vendor/website-data.js?v=19"></script>
+<script defer src="js/vendor/website-data.js?v=20"></script>
 <script defer src="js/vendor/website-templates.js?v=1"></script>
 <script defer src="js/chains.js?v=3"></script>
 <script defer src="js/vendor/reality-eth-lib.js?v=10"></script>
@@ -2578,6 +2598,7 @@ header {
           <div class="answered-history-container"></div>
         </div>
       </div>
+      <div id="crowdfund-section" class="card" style="display:none"></div>
       <div id="claim-history" class="card" style="display:none">
         <div class="card-title">Claim history</div>
         <div class="claim-history-list"></div>
@@ -3447,9 +3468,9 @@ header {
   async function loadViewScripts(srcs) {
     for (const src of srcs) await loadScript(src);
   }
-  const V = '?v=169';
+  const V = '?v=170';
   const VIEW_SCRIPTS = {
-    question:          [_CDN_MARKED, _CDN_PURIFY, 'js/question.js'+V],
+    question:          [_CDN_MARKED, _CDN_PURIFY, 'js/crowdfund.js'+V, 'js/question.js'+V],
     account:           ['js/account.js'+V],
     notifications:     ['js/notifications-view.js'+V],
     watches:           ['js/watches-view.js'+V],
