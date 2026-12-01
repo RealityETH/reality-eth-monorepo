@@ -55,6 +55,45 @@ contract V4WithdrawTest is Test {
         return new string[](0);
     }
 
+    event LogClaimFeePaid(bytes32 indexed questionId, address indexed recipient, uint256 fee);
+
+    // The claim fee taken from each non-final bond and credited to the treasury is now logged.
+    function test_claim_fee_to_treasury_emits_event() public {
+        address treasury = address(0x7EA5);
+        RealityETH_v4_0 rct = new RealityETH_v4_0(treasury);
+        address a1 = address(0xA1);
+        address a2 = address(0xA2);
+        vm.deal(a1, 1 ether);
+        vm.deal(a2, 1 ether);
+
+        bytes32 qid = rct.askQuestion(AskQuestionArgs(0, _one("Q?"), _none(), "", "", "", arb, 30, 0, 0, 0));
+        vm.prank(a1);
+        rct.submitAnswer{value: 4000}(qid, bytes32(uint256(0)), 0);
+        bytes32 h1 = rct.getHistoryHash(qid);
+        vm.prank(a2);
+        rct.submitAnswer{value: 8000}(qid, bytes32(uint256(1)), 0); // doubles, becomes the final answer
+        vm.warp(block.timestamp + 31); // finalize
+
+        bytes32[] memory hh = new bytes32[](2);
+        hh[0] = h1;
+        hh[1] = bytes32(0);
+        address[] memory ad = new address[](2);
+        ad[0] = a2;
+        ad[1] = a1;
+        uint256[] memory bo = new uint256[](2);
+        bo[0] = 8000;
+        bo[1] = 4000;
+        bytes32[] memory an = new bytes32[](2);
+        an[0] = bytes32(uint256(1));
+        an[1] = bytes32(uint256(0));
+
+        // The non-final bond (4000) pays a 1/40 claim fee (100) to the treasury; the final bond pays none.
+        vm.expectEmit(true, true, false, true);
+        emit LogClaimFeePaid(qid, treasury, 100);
+        rct.claimWinnings(qid, hh, ad, bo, an);
+        assertEq(rct.balanceOf(treasury), 100, "claim fee credited to the treasury");
+    }
+
     // A contract recipient whose receive() exceeds transfer()'s 2300-gas stipend can still withdraw,
     // because withdraw() uses call. (With the old transfer() this would revert and strand the funds.)
     function test_contract_recipient_can_withdraw() public {

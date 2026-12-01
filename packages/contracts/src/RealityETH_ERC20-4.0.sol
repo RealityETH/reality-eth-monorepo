@@ -1070,6 +1070,9 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
                 uint256 claimFee = lastBond / BOND_CLAIM_FEE_PROPORTION;
                 lastBond = lastBond - claimFee;
                 balanceOf[treasury] = balanceOf[treasury] + claimFee;
+                if (claimFee > 0) {
+                    emit LogClaimFeePaid(questionId, treasury, claimFee);
+                }
             }
 
             lastHistoryHash = historyHashes[i];

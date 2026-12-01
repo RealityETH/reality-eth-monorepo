@@ -44,6 +44,9 @@ interface IRealityETHCore is IBalanceHolder, IRealityETHErrors {
     event LogNewQuestionMetadata(bytes32 indexed questionId, string description, string category, string lang);
     event LogNewTemplate(uint256 indexed templateId, address indexed user);
     event LogBondTierFeePaid(bytes32 indexed questionId, address indexed recipient, uint256 fee);
+    // A claim-time fee (a fraction of each non-final bond) credited to the treasury; recipient is the
+    // treasury, or address(0) when it is burned / left in the contract.
+    event LogClaimFeePaid(bytes32 indexed questionId, address indexed recipient, uint256 fee);
     event LogNotifyOfArbitrationRequest(bytes32 indexed questionId, address indexed user);
     event LogReopenQuestion(bytes32 indexed questionId, bytes32 indexed reopenedQuestionId);
 

@@ -1011,6 +1011,9 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
                 uint256 claimFee = lastBond / BOND_CLAIM_FEE_PROPORTION;
                 lastBond = lastBond - claimFee;
                 balanceOf[treasury] = balanceOf[treasury] + claimFee;
+                if (claimFee > 0) {
+                    emit LogClaimFeePaid(questionId, treasury, claimFee);
+                }
             }
 
             lastHistoryHash = historyHashes[i];
