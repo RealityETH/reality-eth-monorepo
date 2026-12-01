@@ -3,8 +3,7 @@
 pragma solidity ^0.8.4;
 
 import {IRealityETHCore} from "./IRealityETHCore.sol";
-import {IRealityETHCommitReveal} from "./IRealityETHCommitReveal.sol";
 
 /* solhint-disable func-name-mixedcase */
 
-interface IRealityETH is IRealityETHCore, IRealityETHCommitReveal {}
+interface IRealityETH is IRealityETHCore {}

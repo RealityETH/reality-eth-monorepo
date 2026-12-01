@@ -64,18 +64,20 @@ contract Arbitrator is Owned, IArbitrator {
     /// @param answer The answer
     /// @param payeeIfWrong The account to by credited as winner if the last answer given is wrong, usually the account that paid the arbitrator
     /// @param lastHistoryHash The history hash before the final one
-    /// @param lastAnswerOrCommitmentId The last answer given, or the commitment ID if it was a commitment.
+    /// @param lastAnswer The last answer given
     /// @param lastAnswerer The address that supplied the last answer
     function assignWinnerAndSubmitAnswerByArbitrator(
         bytes32 questionId,
         bytes32 answer,
         address payeeIfWrong,
         bytes32 lastHistoryHash,
-        bytes32 lastAnswerOrCommitmentId,
+        bytes32 lastAnswer,
         address lastAnswerer
     ) public onlyOwner {
         delete arbitrationBounties[questionId];
-        realitio.assignWinnerAndSubmitAnswerByArbitrator(questionId, answer, payeeIfWrong, lastHistoryHash, lastAnswerOrCommitmentId, lastAnswerer);
+        realitio.assignWinnerAndSubmitAnswerByArbitrator(
+            questionId, answer, payeeIfWrong, lastHistoryHash, lastAnswer, lastAnswerer
+        );
     }
 
     /// @notice Cancel a previous arbitration request

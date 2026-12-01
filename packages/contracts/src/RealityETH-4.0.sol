@@ -91,19 +91,6 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
         _;
     }
 
-    modifier stateOpenOrPendingArbitration(bytes32 questionId) {
-        if (_questions[questionId].timeout == 0) revert QuestionMustExist();
-        uint32 finalizeTs = _questions[questionId].finalizeTs;
-        // forge-lint: disable-next-line(block-timestamp, unsafe-typecast) -- safe until 2106
-        if (finalizeTs != UNANSWERED && finalizeTs <= uint32(block.timestamp)) {
-            revert FinalizationDeadlineMustNotHavePassed();
-        }
-        uint32 openingTs = _questions[questionId].openingTs;
-        // forge-lint: disable-next-line(block-timestamp, unsafe-typecast) -- safe until 2106
-        if (openingTs != 0 && openingTs > uint32(block.timestamp)) revert OpeningDateMustHavePassed();
-        _;
-    }
-
     modifier stateFinalized(bytes32 questionId) {
         if (!isFinalized(questionId)) revert QuestionMustBeFinalized();
         _;

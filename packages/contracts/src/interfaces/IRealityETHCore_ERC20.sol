@@ -77,7 +77,6 @@ interface IRealityETHCore_ERC20 is IBalanceHolder_ERC20, IRealityETHErrors_ERC20
     struct Claim {
         address payee;
         uint256 lastBond;
-        uint256 queuedFunds; // Only used on v3 or lower (related to commit-reveal)
     }
 
     /// @notice Ask a new question and return the ID
@@ -340,7 +339,7 @@ interface IRealityETHCore_ERC20 is IBalanceHolder_ERC20, IRealityETHErrors_ERC20
     /// @param questionId The ID of the question
     /// @return True if the question was settled too soon (resolved to UNRESOLVED_ANSWER)
     function isSettledTooSoon(bytes32 questionId) external view returns (bool);
-    function questionClaims(bytes32) external view returns (address payee, uint256 lastBond, uint256 queuedFunds);
+    function questionClaims(bytes32) external view returns (address payee, uint256 lastBond);
     function questions(bytes32 questionId) external view returns (Question memory);
     function reopenedQuestions(bytes32) external view returns (bytes32);
     function reopenerQuestions(bytes32) external view returns (bool);

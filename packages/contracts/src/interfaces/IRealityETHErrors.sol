@@ -35,18 +35,10 @@ interface IRealityETHErrors {
     error TimeoutMustBeLessThan365Days();
     /// @notice answerer must be non-zero
     error AnswererMustBeNonZero();
-    /// @notice commitment must not already exist
-    error CommitmentMustNotAlreadyExist();
-    /// @notice commitment must not have been revealed yet
-    error CommitmentMustNotHaveBeenRevealedYet();
-    /// @notice reveal deadline must not have passed
-    error RevealDeadlineMustNotHavePassed();
     /// @notice Question must already have an answer when arbitration is requested
     error QuestionMustAlreadyHaveAnAnswerWhenArbitrationIsRequested();
     /// @notice answerer must be provided
     error AnswererMustBeProvided();
-    /// @notice You must wait for the reveal deadline before finalizing
-    error YouMustWaitForTheRevealDeadlineBeforeFinalizing();
     /// @notice Question was settled too soon and has not been reopened
     error QuestionWasSettledTooSoonAndHasNotBeenReopened();
     /// @notice Question replacement was settled too soon and has not been reopened
