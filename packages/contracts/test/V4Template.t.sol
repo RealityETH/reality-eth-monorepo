@@ -104,6 +104,22 @@ contract V4TemplateTest is Test {
         assertEq(rc.getTemplate(0).lang, "en", "defaults declare English");
     }
 
+    function test_default_templates_expose_description() public {
+        // Every default enables an asker-supplied description (no preset), no category, English lang.
+        for (uint256 i = 0; i <= 6; i++) {
+            Template memory t = rc.getTemplate(i);
+            assertTrue(t.hasDescription, "default exposes a description");
+            assertEq(bytes(t.description).length, 0, "description not preset (asker supplies it)");
+            assertFalse(t.hasCategory, "no category");
+            assertTrue(t.hasLang, "declares a language");
+        }
+        // Asking a default-template question with a description now works and is committed in the hash.
+        string[] memory params = _one("Will it rain?");
+        bytes32 qid = rc.askQuestion(AskQuestionArgs(0, params, _none(), "some detail", "", "", arb, 30, 0, 0, 0));
+        bytes32 expected = keccak256(abi.encode(uint256(0), uint32(0), params, _none(), "some detail", "", ""));
+        assertEq(rc.getContentHash(qid), expected, "asker description committed in the content hash");
+    }
+
     function test_getTemplate_out_of_range_reverts() public {
         vm.expectRevert(IRealityETHErrors.TemplateMustExist.selector);
         rc.getTemplate(7);

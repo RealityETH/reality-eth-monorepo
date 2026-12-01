@@ -114,7 +114,8 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
     function createInitialTemplates() public {
         if (nextTemplateID != 0) revert TemplatesAlreadyCreated();
         // Defaults:
-        // 0 bool, 1 uint, 2 single-select, 3 multiple-select, 4 datetime, 5 hash, 6 assertion
+        // 0 bool, 1 uint, 2 single-select, 3 multiple-select, 4 datetime, 5 hash, 6 assertion.
+        // Each exposes an asker-supplied description (hasDescription true, not preset); no category; English.
         string[] memory titleOnly = new string[](1); // one "" interpolation slot
         string[] memory noOutcomes = new string[](0); // outcomes inapplicable or per-question
         createTemplate(
@@ -122,7 +123,7 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
                 AnswerType.Bool,
                 0,
                 true,
-                false,
+                true,
                 false,
                 true,
                 false,
@@ -141,7 +142,7 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
                 AnswerType.Uint,
                 18,
                 true,
-                false,
+                true,
                 false,
                 true,
                 false,
@@ -160,7 +161,7 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
                 AnswerType.SingleSelect,
                 0,
                 true,
-                false,
+                true,
                 false,
                 true,
                 false,
@@ -179,7 +180,7 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
                 AnswerType.MultipleSelect,
                 0,
                 true,
-                false,
+                true,
                 false,
                 true,
                 false,
@@ -198,7 +199,7 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
                 AnswerType.Datetime,
                 0,
                 true,
-                false,
+                true,
                 false,
                 true,
                 false,
@@ -217,7 +218,7 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
                 AnswerType.Hash,
                 0,
                 true,
-                false,
+                true,
                 false,
                 true,
                 false,
@@ -236,7 +237,7 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
                 AnswerType.Assertion,
                 0,
                 true,
-                false,
+                true,
                 false,
                 true,
                 false,
