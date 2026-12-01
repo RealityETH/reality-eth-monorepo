@@ -50,7 +50,7 @@ struct BondTier {
 /// true with a non-empty stored string => preset;
 /// true with an empty /// stored string => supplied by the asker at ask time.
 struct Template {
-    // scalars (pack into a single slot: 1+1+4 bools + 20-byte address = 26 bytes)
+    // scalars (pack into a single slot: 1+1+6 bools + 20-byte address = 28 bytes)
     AnswerType answerType;
     uint8 decimals; // meaningful only for Uint
     bool hasAnsweredTooSoon; // false => 0xff..fe is a banned answer, not a sentinel
