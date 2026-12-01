@@ -754,6 +754,8 @@ contract RealityETH_v4_0 is BalanceHolder, IRealityETHCore {
             feePct = tiers[i].feePct;
             timeoutPct = tiers[i].timeoutPct;
         }
+        // Tiers gate on the value sent, not on this reconstructed bond, which floors; so a bond right at a
+        // threshold can be recorded a few wei under it while still getting that tier.
         bond = value * 100 / (100 + feePct);
         fee = value - bond;
         return (bond, fee, timeoutPct);
