@@ -249,6 +249,43 @@ contract V4BondTiersTest is Test {
         assertEq(rc.getAnswerFeeForBond(qid, 4000), 800, "tier-2 fee is a direct 20% of the bond");
     }
 
+    // Regression for the floor-gap / cancelArbitration mismatch. With a threshold that is not a multiple
+    // of 100 (minBond 3, 150% -> 450, so the tier boundary is bond 4.5), a value whose reconstructed bond
+    // floors to just under the threshold is demoted to the lower tier -- and the window cancelArbitration
+    // restores equals the window the answer was granted at submit time (before the fix, submit applied the
+    // x2 tier while cancel re-derived the base tier from the floored bond).
+    function test_cancelArbitration_window_consistent_at_floor_gap() public {
+        Template memory t = Template(
+            AnswerType.Uint, 0, false, false, false, false, false, true, address(0), 3, _one(""), _none(), "", "", ""
+        );
+        BondTier[] memory tiers = new BondTier[](1);
+        tiers[0] = BondTier(150, 200, 10); // 150% threshold, x2 timeout, 10% fee
+        uint256 id = rc.createTemplate(t, tiers);
+        bytes32 qid = rc.askQuestion(AskQuestionArgs(id, _one("Q"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0));
+
+        // value 5: floored bond 4 is below the 4.5 threshold, so it is demoted to the base tier.
+        (uint256 bond, uint256 fee, uint256 tp,) = rc.getBondSettingsForValue(qid, 5);
+        assertEq(bond, 4, "gap value: bond clamped to (threshold-1)/100");
+        assertEq(fee, 1, "excess over the lower-tier bond is the fee");
+        assertEq(tp, 100, "demoted to the base-tier timeout");
+        // value 6: bond 5 clears the threshold, so it genuinely enters the x2 tier.
+        (,, uint256 tp6,) = rc.getBondSettingsForValue(qid, 6);
+        assertEq(tp6, 200, "clears the threshold -> x2 tier");
+
+        rc.submitAnswer{value: 5}(qid, bytes32(uint256(1)), 0);
+        assertEq(rc.questions(qid).bond, 4, "demoted bond recorded");
+        uint256 appliedWindow = uint256(rc.questions(qid).finalizeTs) - block.timestamp;
+
+        vm.prank(arb);
+        rc.notifyOfArbitrationRequest(qid, address(this), type(uint256).max);
+        vm.warp(block.timestamp + 5);
+        vm.prank(arb);
+        rc.cancelArbitration(qid);
+        uint256 restoredWindow = uint256(rc.questions(qid).finalizeTs) - block.timestamp;
+
+        assertEq(restoredWindow, appliedWindow, "cancel restores exactly the window the bond earned");
+    }
+
     // The recorded bond never decreases as the value rises (the plateau holds it flat, no downward jump).
     function test_bond_is_monotonic_across_threshold() public {
         uint256 id = rc.createTemplate(_uintTemplate(), _bondTiers());

@@ -797,21 +797,21 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
             uint256 threshold = minBond * tiers[i].bondThresholdPct;
             // Below this threshold at the current (lower) fee? Then the bond belongs in the current tier.
             if (value * 10000 < threshold * (100 + feePct)) break;
-            // Reached it, but not enough value to also cover this tier's fee? Keep the bond in the lower
-            // tier -- its highest allowed value, just under the threshold -- at the lower tier's timeout,
-            // and treat the excess as a fee. The higher tier (and its longer timeout) is entered only once
-            // its fee is covered.
-            if (value * 10000 < threshold * (100 + tiers[i].feePct)) {
+            // Reached the threshold, but the bond we would actually record at this tier's fee -- floored --
+            // does not itself clear it (either the fee is unaffordable, or it floors a few wei under). Keep
+            // the bond in the lower tier at its highest value just under the threshold and treat the excess
+            // as a fee, so the stored bond always re-derives to the tier it was granted (see _tierPctsForBond).
+            if ((value * 100 / (100 + tiers[i].feePct)) * 100 < threshold) {
                 bond = (threshold - 1) / 100;
                 fee = value - bond;
                 return (bond, fee, timeoutPct);
             }
-            // Past the plateau: this tier's fee is fully covered, so adopt it then try the next tier up.
+            // The recorded bond clears the threshold, so adopt this tier, then try the next tier up.
             feePct = tiers[i].feePct;
             timeoutPct = tiers[i].timeoutPct;
         }
-        // Tiers gate on the value sent, not on this reconstructed bond, which floors; so a bond right at a
-        // threshold can be recorded a few wei under it while still getting that tier.
+        // Gated above on the reconstructed (floored) bond, so this bond clears its tier's threshold: the
+        // stored bond and its tier always agree.
         bond = value * 100 / (100 + feePct);
         fee = value - bond;
         return (bond, fee, timeoutPct);

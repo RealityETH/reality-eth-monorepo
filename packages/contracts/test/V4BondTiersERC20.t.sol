@@ -140,6 +140,36 @@ contract V4BondTiersERC20Test is Test {
         );
     }
 
+    // ERC20 mirror of the floor-gap / cancelArbitration regression (see V4BondTiers.t.sol). minBond 3 with
+    // a 150% threshold puts the tier boundary at bond 4.5, so a value whose floored bond lands under it is
+    // demoted to the base tier, and cancel restores exactly the window granted at submit time.
+    function test_cancelArbitration_window_consistent_at_floor_gap() public {
+        BondTier[] memory tiers = new BondTier[](1);
+        tiers[0] = BondTier(150, 200, 10);
+        uint256 id = rc.createTemplate(_uintTemplate(3), tiers);
+        bytes32 qid = rc.askQuestionERC20(AskQuestionArgs(id, _one("Q"), _none(), "", "", "", arb, TIMEOUT, 0, 0, 0), 0);
+
+        (uint256 bond, uint256 fee, uint256 tp,) = rc.getBondSettingsForValue(qid, 5);
+        assertEq(bond, 4, "gap value: bond clamped to (threshold-1)/100");
+        assertEq(fee, 1, "excess over the lower-tier bond is the fee");
+        assertEq(tp, 100, "demoted to the base-tier timeout");
+        (,, uint256 tp6,) = rc.getBondSettingsForValue(qid, 6);
+        assertEq(tp6, 200, "clears the threshold -> x2 tier");
+
+        rc.submitAnswerERC20(qid, bytes32(uint256(1)), 0, 5);
+        assertEq(rc.questions(qid).bond, 4, "demoted bond recorded");
+        uint256 appliedWindow = uint256(rc.questions(qid).finalizeTs) - block.timestamp;
+
+        vm.prank(arb);
+        rc.notifyOfArbitrationRequest(qid, address(this), type(uint256).max);
+        vm.warp(block.timestamp + 5);
+        vm.prank(arb);
+        rc.cancelArbitration(qid);
+        uint256 restoredWindow = uint256(rc.questions(qid).finalizeTs) - block.timestamp;
+
+        assertEq(restoredWindow, appliedWindow, "cancel restores exactly the window the bond earned");
+    }
+
     // A template that fixes minBond to 0 while defining bond tiers could never be asked (bond tiers need
     // minBond > 0), so creation must reject it rather than leave a dead template.
     function test_create_rejects_bond_tiers_with_template_fixed_zero_minbond() public {
