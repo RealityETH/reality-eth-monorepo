@@ -13,8 +13,6 @@ import {Owned} from "./Owned.sol";
 contract Arbitrator is Owned, IArbitrator {
     IRealityETH public realitio;
 
-    mapping(bytes32 questionId => uint256 bounty) public arbitrationBounties;
-
     uint256 disputeFee;
     mapping(bytes32 questionId => uint256 fee) customDisputeFees;
 
@@ -55,7 +53,6 @@ contract Arbitrator is Owned, IArbitrator {
 
     /// @inheritdoc IArbitratorManagement
     function submitAnswerByArbitrator(bytes32 questionId, bytes32 answer, address answerer) public onlyOwner {
-        delete arbitrationBounties[questionId];
         realitio.submitAnswerByArbitrator(questionId, answer, answerer);
     }
 
@@ -74,7 +71,6 @@ contract Arbitrator is Owned, IArbitrator {
         bytes32 lastAnswer,
         address lastAnswerer
     ) public onlyOwner {
-        delete arbitrationBounties[questionId];
         realitio.assignWinnerAndSubmitAnswerByArbitrator(
             questionId, answer, payeeIfWrong, lastHistoryHash, lastAnswer, lastAnswerer
         );
@@ -91,19 +87,14 @@ contract Arbitrator is Owned, IArbitrator {
     function requestArbitration(bytes32 questionId, uint256 maxPrevious) external payable returns (bool) {
         uint256 arbitrationFee = getDisputeFee(questionId);
         if (arbitrationFee == 0) revert TheArbitratorMustHaveSetANonZeroFeeForTheQuestion();
-
-        arbitrationBounties[questionId] += msg.value;
-        uint256 paid = arbitrationBounties[questionId];
-
-        if (paid >= arbitrationFee) {
-            realitio.notifyOfArbitrationRequest(questionId, msg.sender, maxPrevious);
-            emit LogRequestArbitration(questionId, msg.value, msg.sender, 0);
-            return true;
-        } else {
-            if (realitio.isFinalized(questionId)) revert TheQuestionMustNotHaveBeenFinalized();
-            emit LogRequestArbitration(questionId, msg.value, msg.sender, arbitrationFee - paid);
-            return false;
-        }
+        // The full fee must be paid in a single call. Crowd-funding an arbitration across several payers
+        // is deliberately not supported here -- wrap this contract in your own if you need that.
+        if (msg.value < arbitrationFee) revert ArbitrationFeeMustBePaidInFull();
+        // Reverts (unwinding this tx and refunding msg.value) if the question is finalized, unanswered, or
+        // otherwise not in an arbitratable state, so no separate guard is needed.
+        realitio.notifyOfArbitrationRequest(questionId, msg.sender, maxPrevious);
+        emit LogRequestArbitration(questionId, msg.value, msg.sender, 0);
+        return true;
     }
 
     /// @inheritdoc IArbitratorManagement

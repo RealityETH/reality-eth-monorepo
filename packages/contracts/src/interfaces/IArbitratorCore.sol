@@ -15,8 +15,8 @@ interface IArbitratorCore {
     function metadata() external view returns (string memory);
     function realitio() external view returns (IRealityETH);
     /// @notice Request arbitration, freezing the question until we send submitAnswerByArbitrator
-    /// @dev The bounty can be paid only in part, in which case the last person to pay will be considered the payer
-    /// Will trigger an error if the notification fails, eg because the question has already been finalized
+    /// @dev The full fee must be paid in a single call (no partial / crowd-funded payment). Reverts if the
+    /// fee is underpaid, or if the notification fails, eg because the question has already been finalized.
     /// @param questionId The question in question
     /// @param maxPrevious If specified, reverts if a bond higher than this was submitted after you sent your transaction.
     /// @return True if the arbitration request was successful

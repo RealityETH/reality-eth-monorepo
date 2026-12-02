@@ -15,11 +15,8 @@ import {IArbitratorManagement} from "./IArbitratorManagement.sol";
 // This provides the old function realitycheck(), replaced by realitio().
 import {IArbitratorLegacy} from "./IArbitratorLegacy.sol";
 
-// This provides a function for querying the status of crowd-funded arbitration.
-import {IArbitratorCrowdFundable} from "./IArbitratorCrowdFundable.sol";
-
 // Errors (from v4)
 import {IArbitratorErrors} from "./IArbitratorErrors.sol";
 
 /* solhint-disable no-empty-blocks */
-interface IArbitrator is IArbitratorCore, IArbitratorLegacy, IArbitratorManagement, IArbitratorCrowdFundable, IArbitratorErrors {}
+interface IArbitrator is IArbitratorCore, IArbitratorLegacy, IArbitratorManagement, IArbitratorErrors {}
