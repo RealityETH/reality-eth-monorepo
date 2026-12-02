@@ -213,16 +213,18 @@ Applied to the *derived* bond (not the raw value):
 
 | ID | Property | Covered by | Status |
 |----|----------|-----------|--------|
-| B-1,4,6 | split / fee≤bond / gap | `V4BondTiers*.t.sol` (examples) | unit ✓, **fuzz TODO** |
-| B-3 | monotone bond | — | **fuzz TODO** |
-| B-5 | timeout bounds | `V4BondTiers*` partial | **fuzz TODO** |
-| B-7,8 | tier validation / minBond | `V4BondTiers*` | unit ✓ |
-| B-9 | getAnswerFeeForBond inverse | — | **property TODO** |
-| V-1 | answer always valid (incl. arbitrator) | `V4Template*` + (arbitrator case) | **test TODO** |
+| B-1,4,6 | split / fee≤bond / gap | `V4BondTiers*` + `V4BondTiersFuzz::testFuzz_split_exact_and_fee_le_bond` | unit ✓, fuzz ✓ |
+| B-3 | monotone bond | `V4BondTiersFuzz::testFuzz_bond_monotonic` | fuzz ✓ |
+| B-5 | timeout bounds | `V4BondTiersFuzz::testFuzz_timeout_bounds` + `V4BondTiers*` | ✓ |
+| B-7,8 | tier validation / minBond | `V4BondTiers*` (+ `test_create_rejects_bond_tiers_with_template_fixed_zero_minbond`) | unit ✓ |
+| B-9 | getAnswerFeeForBond inverse | `V4BondTiers*::test_getAnswerFeeForBond_roundtrips_at_minimum` + `V4BondTiersFuzz::testFuzz_fee_for_bond_inverse` | ✓ |
+| V-1 | answer always valid (incl. arbitrator) | `V4Template*` (user path) + `V4Template*::test_arbitrator_ruling_must_pass_validation` | ✓ |
 | F-1 | claim-fee → treasury conserved | `BondClaim::test_claim_fee_conserved_to_treasury` | ✓ (both cores) |
 | F-2,3 | tier-fee conserved / no burn unless 0x0 | `V4Conservation*`, `V4BondTiers*` | ✓ |
 | G-1 | value conservation | `V4Conservation`/`V4ConservationERC20` (ask/answer/fund/withdraw) + `V4ClaimConservation`/`V4ClaimConservationERC20` (full lifecycle incl. finalize+claim) | invariant ✓ (both cores, incl. claims) |
 | E-1..3 | ERC20 init / CEI | `Factory`, `ReentrancyERC20`, `V4ConservationERC20` (pull path) | partial |
 
-Next step (#2 of the assurance plan): encode B-1/B-3/B-4/B-6, F-1..3 and G-1 as Foundry `invariant_*`
-handlers, and aim SMTChecker/Halmos at B-1/B-3/B-4 and G-1.
+Status: the B-series properties are covered by `V4BondTiersFuzz` (fuzz) and the conservation
+invariant suites (`V4Conservation*`, `V4ClaimConservation*`) cover F-1..3 and G-1. Remaining assurance
+options (not yet done): SMTChecker/Halmos on B-1/B-3/B-4 and G-1, and mutation testing to validate that
+the suite actually catches regressions.

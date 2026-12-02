@@ -120,6 +120,85 @@ contract V4TemplateTest is Test {
         assertEq(rc.getContentHash(qid), expected, "asker description committed in the content hash");
     }
 
+    // --- coverage: entrypoints / revert branches not otherwise exercised ---
+
+    // V-1 for the arbitrator path: a ruling outside the template's options reverts, like a user answer.
+    function test_arbitrator_ruling_must_pass_validation() public {
+        bytes32 qid = _ask(0, _one("Q?"), _none(), arb, 30, 0, 0); // default Bool template
+        rc.submitAnswer{value: 1}(qid, bytes32(uint256(1)), 0);
+        vm.prank(arb);
+        rc.notifyOfArbitrationRequest(qid, address(this), type(uint256).max);
+        vm.prank(arb);
+        vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
+        rc.submitAnswerByArbitrator(qid, bytes32(uint256(2)), address(this)); // 2 is not a valid bool answer
+    }
+
+    // maxPrevious front-run guard: a maxPrevious below the current bond reverts.
+    function test_submitAnswer_respects_maxPrevious() public {
+        bytes32 qid = _ask(0, _one("Q?"), _none(), arb, 30, 0, 0);
+        rc.submitAnswer{value: 10}(qid, bytes32(uint256(1)), 0); // current bond 10
+        vm.expectRevert(IRealityETHErrors.BondMustExceedMaxPrevious.selector);
+        rc.submitAnswer{value: 20}(qid, bytes32(uint256(0)), 5); // maxPrevious 5 < 10
+    }
+
+    // A question whose finalization deadline has passed is no longer open.
+    function test_submitAnswer_reverts_past_finalization_deadline() public {
+        bytes32 qid = _ask(0, _one("Q?"), _none(), arb, 30, 0, 0);
+        rc.submitAnswer{value: 1}(qid, bytes32(uint256(1)), 0); // finalizeTs = now + 30
+        vm.warp(block.timestamp + 31);
+        vm.expectRevert(IRealityETHErrors.FinalizationDeadlineMustNotHavePassed.selector);
+        rc.submitAnswer{value: 2}(qid, bytes32(uint256(0)), 0);
+    }
+
+    // submitAnswerFor credits a named answerer; a zero answerer is rejected.
+    function test_submitAnswerFor_credits_named_answerer_and_rejects_zero() public {
+        bytes32 qid = _ask(0, _one("Q?"), _none(), arb, 30, 0, 0);
+        rc.submitAnswerFor{value: 5}(qid, bytes32(uint256(1)), 0, address(0xABCE));
+        assertEq(rc.getBond(qid), 5, "bond recorded for the named answerer");
+
+        bytes32 qid2 = _ask(0, _one("Q2?"), _none(), arb, 30, 0, 1); // fresh question
+        vm.expectRevert(IRealityETHErrors.AnswererMustBeNonZero.selector);
+        rc.submitAnswerFor{value: 5}(qid2, bytes32(uint256(1)), 0, address(0));
+    }
+
+    // The category override branch: default template 0 enables description + lang but not category.
+    function test_asker_category_rejected_when_unused() public {
+        vm.expectRevert(IRealityETHErrors.OverrideNotAllowed.selector);
+        rc.askQuestion(AskQuestionArgs(0, _one("Q?"), _none(), "", "a category", "", arb, 30, 0, 0, 0));
+    }
+
+    // A claim whose supplied history doesn't hash to the stored chain reverts.
+    function test_claim_reverts_on_bad_history_input() public {
+        bytes32 qid = _ask(0, _one("Q?"), _none(), arb, 30, 0, 0);
+        rc.submitAnswer{value: 1}(qid, bytes32(uint256(1)), 0);
+        vm.warp(block.timestamp + 31); // finalize
+        bytes32[] memory hh = new bytes32[](1);
+        hh[0] = bytes32(0);
+        address[] memory ad = new address[](1);
+        ad[0] = address(this);
+        uint256[] memory bo = new uint256[](1);
+        bo[0] = 999; // wrong bond -> hash mismatch
+        bytes32[] memory an = new bytes32[](1);
+        an[0] = bytes32(uint256(1));
+        vm.expectRevert(IRealityETHErrors.HistoryInputProvidedDidNotMatchTheExpectedHash.selector);
+        rc.claimWinnings(qid, hh, ad, bo, an);
+    }
+
+    // Read-only getters return a live question's stored state.
+    function test_question_getters_return_state() public {
+        bytes32 qid = _ask(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        uint256 t0 = block.timestamp;
+        rc.submitAnswer{value: 3}(qid, bytes32(uint256(1)), 0);
+        assertEq(uint256(rc.getOpeningTS(qid)), 0, "openingTs");
+        assertEq(uint256(rc.getTimeout(qid)), 30, "timeout");
+        assertEq(uint256(rc.getFinalizeTS(qid)), t0 + 30, "finalizeTs");
+        assertEq(rc.getBestAnswer(qid), bytes32(uint256(1)), "best answer");
+        assertEq(rc.getBond(qid), 3, "bond");
+        assertEq(rc.getMinBond(qid), 0, "minBond");
+        assertTrue(rc.getContentHash(qid) != bytes32(0), "content hash set");
+        assertTrue(rc.getHistoryHash(qid) != bytes32(0), "history hash set");
+    }
+
     function test_getTemplate_out_of_range_reverts() public {
         vm.expectRevert(IRealityETHErrors.TemplateMustExist.selector);
         rc.getTemplate(7);

@@ -187,6 +187,78 @@ contract V4TemplateERC20Test is Test {
         assertEq(rc.getTemplate(0).lang, "en", "defaults declare English");
     }
 
+    // --- coverage: entrypoints / revert branches not otherwise exercised ---
+
+    function test_arbitrator_ruling_must_pass_validation() public {
+        bytes32 qid = _ask(0, _one("Q?"), _none(), arb, 30, 0, 0);
+        rc.submitAnswerERC20(qid, bytes32(uint256(1)), 0, 1);
+        vm.prank(arb);
+        rc.notifyOfArbitrationRequest(qid, address(this), type(uint256).max);
+        vm.prank(arb);
+        vm.expectRevert(IRealityETHErrors.AnswerNotAllowedForTemplate.selector);
+        rc.submitAnswerByArbitrator(qid, bytes32(uint256(2)), address(this));
+    }
+
+    function test_submitAnswer_respects_maxPrevious() public {
+        bytes32 qid = _ask(0, _one("Q?"), _none(), arb, 30, 0, 0);
+        rc.submitAnswerERC20(qid, bytes32(uint256(1)), 0, 10);
+        vm.expectRevert(IRealityETHErrors.BondMustExceedMaxPrevious.selector);
+        rc.submitAnswerERC20(qid, bytes32(uint256(0)), 5, 20);
+    }
+
+    function test_submitAnswer_reverts_past_finalization_deadline() public {
+        bytes32 qid = _ask(0, _one("Q?"), _none(), arb, 30, 0, 0);
+        rc.submitAnswerERC20(qid, bytes32(uint256(1)), 0, 1);
+        vm.warp(block.timestamp + 31);
+        vm.expectRevert(IRealityETHErrors.FinalizationDeadlineMustNotHavePassed.selector);
+        rc.submitAnswerERC20(qid, bytes32(uint256(0)), 0, 2);
+    }
+
+    function test_submitAnswerFor_credits_named_answerer_and_rejects_zero() public {
+        bytes32 qid = _ask(0, _one("Q?"), _none(), arb, 30, 0, 0);
+        rc.submitAnswerForERC20(qid, bytes32(uint256(1)), 0, address(0xABCE), 5);
+        assertEq(rc.getBond(qid), 5, "bond recorded for the named answerer");
+
+        bytes32 qid2 = _ask(0, _one("Q2?"), _none(), arb, 30, 0, 1);
+        vm.expectRevert(IRealityETHErrors.AnswererMustBeNonZero.selector);
+        rc.submitAnswerForERC20(qid2, bytes32(uint256(1)), 0, address(0), 5);
+    }
+
+    function test_asker_category_rejected_when_unused() public {
+        vm.expectRevert(IRealityETHErrors.OverrideNotAllowed.selector);
+        rc.askQuestionERC20(AskQuestionArgs(0, _one("Q?"), _none(), "", "a category", "", arb, 30, 0, 0, 0), 0);
+    }
+
+    function test_claim_reverts_on_bad_history_input() public {
+        bytes32 qid = _ask(0, _one("Q?"), _none(), arb, 30, 0, 0);
+        rc.submitAnswerERC20(qid, bytes32(uint256(1)), 0, 1);
+        vm.warp(block.timestamp + 31);
+        bytes32[] memory hh = new bytes32[](1);
+        hh[0] = bytes32(0);
+        address[] memory ad = new address[](1);
+        ad[0] = address(this);
+        uint256[] memory bo = new uint256[](1);
+        bo[0] = 999;
+        bytes32[] memory an = new bytes32[](1);
+        an[0] = bytes32(uint256(1));
+        vm.expectRevert(IRealityETHErrors.HistoryInputProvidedDidNotMatchTheExpectedHash.selector);
+        rc.claimWinnings(qid, hh, ad, bo, an);
+    }
+
+    function test_question_getters_return_state() public {
+        bytes32 qid = _ask(0, _one("Will it rain?"), _none(), arb, 30, 0, 0);
+        uint256 t0 = block.timestamp;
+        rc.submitAnswerERC20(qid, bytes32(uint256(1)), 0, 3);
+        assertEq(uint256(rc.getOpeningTS(qid)), 0, "openingTs");
+        assertEq(uint256(rc.getTimeout(qid)), 30, "timeout");
+        assertEq(uint256(rc.getFinalizeTS(qid)), t0 + 30, "finalizeTs");
+        assertEq(rc.getBestAnswer(qid), bytes32(uint256(1)), "best answer");
+        assertEq(rc.getBond(qid), 3, "bond");
+        assertEq(rc.getMinBond(qid), 0, "minBond");
+        assertTrue(rc.getContentHash(qid) != bytes32(0), "content hash set");
+        assertTrue(rc.getHistoryHash(qid) != bytes32(0), "history hash set");
+    }
+
     // a title with two interpolation slots: ["Will ", "", " beat ", "", "?"]
     function _twoSlotTemplate() internal pure returns (Template memory) {
         string[] memory parts = new string[](5);
