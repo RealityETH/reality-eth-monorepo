@@ -357,6 +357,7 @@ contract RealityETH_ERC20_v4_0 is BalanceHolder_ERC20, IRealityETHCore_ERC20 {
     function getBondSettingsForValue(bytes32 questionId, uint256 value)
         external
         view
+        questionMustExist(questionId)
         returns (uint256 bond, uint256 fee, uint256 timeoutPct, uint32 effectiveTimeout)
     {
         (bond, fee, timeoutPct) = _applyBondTiers(questionId, value);

@@ -108,6 +108,7 @@ contract Arbitrator is Owned, IArbitrator {
 
     /// @inheritdoc IArbitratorManagement
     function withdrawERC20(IERC20 _token, address addr) public onlyOwner {
+        if (addr == address(0)) revert RecipientMustNotBeZero();
         uint256 bal = _token.balanceOf(address(this));
         if (!_token.transfer(addr, bal)) revert TokenTransferFailed();
     }
