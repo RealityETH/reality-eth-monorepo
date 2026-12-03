@@ -6,6 +6,36 @@ const RPC_PREFIX     = 'reality.rpcUrl.';
 const BROWSER_RPC_KEY = 'reality.useBrowserRpc';
 const DEFAULT_PONDER = 'https://indexer.reality.gwei.name/graphql';
 
+// Indexer hostnames we reach by a pinned IP address instead of resolving them via
+// DNS. This removes DNS hijacking as a way to redirect or impersonate our indexer:
+// the hostname stays what's configured (and the user may still type it), but the
+// connection goes to the fixed IP. TLS is unaffected and still fully applies — the
+// IP must be in the endpoint certificate's SAN (our indexer's Let's Encrypt cert is
+// issued for the bare IP).
+const PINNED_IPS = {
+  'indexer.reality.gwei.name': '141.94.131.139',
+};
+const _pinnedLogged = new Set();
+
+// If url's host is a pinned domain, rewrite it to the IP (scheme/port/path/query
+// preserved) and announce it once per domain. Non-pinned URLs are returned unchanged.
+function applyPinnedIp(url) {
+  try {
+    const u = new URL(url);
+    const ip = PINNED_IPS[u.hostname];
+    if (!ip) return url;
+    const domain = u.hostname;
+    u.hostname = ip;
+    if (!_pinnedLogged.has(domain)) {
+      console.log(`Using pre-configured IP ${ip} for domain ${domain} instead of using DNS`);
+      _pinnedLogged.add(domain);
+    }
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 // Escape for a double-quoted HTML attribute — used for the saved RPC/indexer override URLs,
 // which are user-editable and were a target of the localStorage-poisoning XSS.
 function esc(s) {
@@ -29,7 +59,7 @@ function getChains() {
 // ── Storage ───────────────────────────────────────────────────────────────────
 
 function getPonderUrl(chainIds) {
-  const base = localStorage.getItem(PONDER_KEY) || DEFAULT_PONDER;
+  const base = applyPinnedIp(localStorage.getItem(PONDER_KEY) || DEFAULT_PONDER);
   if (!chainIds) return base;
   const ids = (Array.isArray(chainIds) ? chainIds : [chainIds]).filter(Boolean);
   return ids.length ? `${base}?chainIds=${ids.join(',')}` : base;
@@ -208,7 +238,7 @@ function attachPonderPanel(el) {
         <label class="sp-label" for="sp-ponder-url">GraphQL endpoint</label>
         <input id="sp-ponder-url" class="sp-input" type="text"
           placeholder="${DEFAULT_PONDER}"
-          value="${esc(isCustom ? getPonderUrl() : '')}">
+          value="${esc(isCustom ? (localStorage.getItem(PONDER_KEY) || '') : '')}">
         <div class="sp-hint">Leave blank to use the default (<code>${DEFAULT_PONDER}</code>).<br><br><a href="#!/docs/ponder_indexer" onclick="window.RealitySettings&&window.RealitySettings.closePanel()">Run your own →</a></div>
         <div class="sp-actions"><button class="sp-save">Save &amp; reload</button></div>
       `;
