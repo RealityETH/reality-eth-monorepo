@@ -71,7 +71,7 @@
     ]
   },
   "rootstock": {
-    "chainId": 30,
+    "chainId": null,
     "apiUrl": "https://rootstock.blockscout.com/api",
     "apiKeyEnv": "ETHERSCAN_API_KEY",
     "apiKeyRequired": false,

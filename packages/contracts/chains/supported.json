@@ -50,9 +50,10 @@
         "hostedRPC": "https://public-node.rsk.co",
         "explorerURL": "https://rootstock.blockscout.com",
         "explorer_api_url": "https://rootstock.blockscout.com/api",
+        "explorer_api_no_chain_id": true,
         "network_name": "rootstock",
         "realityETHIndexerSupport": true,
-        "indexer_batch_size": 5000,
+        "indexer_batch_size": 10,
         "blocksPerDay": 2880
     },
     "31": {
