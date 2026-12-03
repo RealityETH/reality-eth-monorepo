@@ -145,6 +145,41 @@ sudo chmod 640 /srv/rcdev/reality-eth-design/packages/indexer/logs/graphql-acces
 
 Replace `rcdev` with the actual indexer user. The log is outside `/var/log/nginx/` so it is not subject to nginx's logrotate stanza.
 
+### Reaching the indexer by a pinned IP (DNS-hijack mitigation)
+
+`monitoring/indexer-ip.conf` serves the same `/graphql` + `/health` backend on the
+box's bare public IP, so clients reach the indexer without trusting DNS. The frontend
+pins `indexer.reality.gwei.name` → the IP (`PINNED_IPS` in
+`packages/frontend/webroot/js/settings.js`) and connects to the IP literal, which TLS
+validates against the IP in the certificate's SAN.
+
+Let's Encrypt issues certs for bare IPs only under the **short-lived (~6-day)**
+profile, validated by **http-01** (never dns-01). This needs **certbot >= 5.4.0**
+(install via snap — the Ubuntu apt package is frozen at 1.21.0 and cannot do it). The
+port-80 server block in `indexer-ip.conf` serves the http-01 challenge from
+`/var/www/letsencrypt`; the port-443 block is commented out until the cert exists
+(uncomment and reload after issuing).
+
+Issue the cert (replace the IP/email with this box's values):
+
+```bash
+sudo mkdir -p /var/www/letsencrypt
+sudo certbot certonly --webroot -w /var/www/letsencrypt \
+     --ip-address 141.94.131.139 \
+     --preferred-profile shortlived \
+     --deploy-hook "systemctl reload nginx" \
+     --non-interactive --agree-tos -m you@example.com
+```
+
+The cert lands in `/etc/letsencrypt/live/141.94.131.139/`. Because it lives only ~6
+days, **renewal must stay healthy** — the certbot systemd timer plus the stored
+`--deploy-hook` (nginx reload) handle it unattended; if renewal stalls for ~2 days the
+IP endpoint goes dark. Confirm renewal works with:
+
+```bash
+sudo certbot renew --cert-name 141.94.131.139 --dry-run
+```
+
 ## Systemd
 
 Three service files live in this directory. Install them all:
