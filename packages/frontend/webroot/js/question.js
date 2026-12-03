@@ -232,6 +232,21 @@ function addrLinks(addr, chainId = CHAIN_ID) {
   return acct + extLk;
 }
 
+// Like addrLinks, but when we have a known label for an arbitrator address (from
+// website-data.js), show the label as the link text while keeping the same links to
+// the address (and the full address in a hover title). Falls back to addrLinks when
+// there is no label.
+function arbitratorLinks(addr, chainId = CHAIN_ID) {
+  if (!addr || !/^0x[0-9a-fA-F]{40}$/.test(addr)) return addrLinks(addr, chainId);
+  const label = knownArbitratorLabels?.get(addr.toLowerCase());
+  if (!label) return addrLinks(addr, chainId);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+  const exp   = chainExplorer(chainId);
+  const acct  = `<a class="bond-addr-link" href="#!/account/${addr}" title="${addr}">${esc(label)}</a>`;
+  const extLk = exp ? ` <a class="bond-addr-ext" href="${exp}/address/${addr}" target="_blank" rel="noopener noreferrer">↗</a>` : '';
+  return acct + extLk;
+}
+
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -1230,6 +1245,7 @@ function buildAnswerForm(data, walletAddr) {
 // ── Contracts metadata (arbitrators + start block + version) ─────────────────
 
 let knownArbitrators = null; // Set of lowercase addresses, or null if not yet loaded
+let knownArbitratorLabels = null; // Map lowercase address -> display label, or null
 let metaStartBlock   = null; // Deployment block for CONTRACT on CHAIN_ID (from contracts.json)
 let metaMajorVersion = null; // Major version (2 or 3) for CONTRACT on CHAIN_ID
 let metaContractVer  = null; // Full version string e.g. "RealityETH-3.2" (for template set selection)
@@ -1253,10 +1269,12 @@ const contractsMetaPromise = (async () => {
     const data = window.RealityWebsiteData?.contracts || {};
     const chainData = data[String(CHAIN_ID)] || {};
     const addrs = new Set();
+    const labels = new Map();
     for (const [tokenSym, versions] of Object.entries(chainData)) {
       for (const [ver, info] of Object.entries(versions)) {
-        for (const addr of Object.keys(info.arbitrators || {})) {
+        for (const [addr, label] of Object.entries(info.arbitrators || {})) {
           addrs.add(addr.toLowerCase());
+          if (label) labels.set(addr.toLowerCase(), label);
         }
         if (info.address?.toLowerCase() === CONTRACT.toLowerCase()) {
           metaStartBlock   = info.block ?? null;
@@ -1279,8 +1297,10 @@ const contractsMetaPromise = (async () => {
       }
     }
     knownArbitrators = addrs;
+    knownArbitratorLabels = labels;
   } catch {
     knownArbitrators = null;
+    knownArbitratorLabels = null;
   }
 })();
 
@@ -2294,7 +2314,7 @@ function renderStatusCard(data) {
   const totalBond = answerEvents.reduce((sum, ev) => sum + ev.args.bond, 0n);
   const arbHtml = isSelfArbitrator(arbitrator)
     ? 'No arbitrator'
-    : (addrLinks(arbitrator) || '(invalid address)');
+    : (arbitratorLinks(arbitrator) || '(invalid address)');
   const minBondStr = (minBond ?? 0n) > 0n ? formatBond(minBond) : '—';
   const totalStr   = totalBond > 0n ? formatBond(totalBond) : '—';
 
@@ -2428,7 +2448,7 @@ function buildDetailsCard(data, chainId) {
   if (data.timeout > 0) row('Resolution window', esc(dur(data.timeout)));
   if ((data.minBond ?? 0n) > 0n) row('Min bond', esc(formatBond(data.minBond, token)));
   if ((data.bond ?? 0n) > 0n)    row('Current bond', esc(formatBond(data.bond, token)));
-  row('Arbitrator', isSelfArbitrator(data.arbitrator) ? 'No arbitrator' : addrHtml(data.arbitrator));
+  row('Arbitrator', isSelfArbitrator(data.arbitrator) ? 'No arbitrator' : arbitratorLinks(data.arbitrator, chainId));
   if (data.creator) row('Creator', addrHtml(data.creator));
   if (data.createdTimestamp && data.createdTxHash) {
     const _exp = chainExplorer(chainId);
