@@ -68,7 +68,7 @@
 
   // Script lists: route-specific scripts are preloaded & executed first;
   // background scripts are loaded after boot for subsequent navigation.
-  var V = '?v=169';
+  var V = '?v=171';
   var all = [M, DP,
     'js/question.js'+V, 'js/account.js'+V, 'js/notifications-view.js'+V,
     'js/watches-view.js'+V, 'js/watch-configure-view.js'+V, 'js/contract-view.js'+V,
@@ -2559,6 +2559,8 @@ header {
     </div>
   </div>
 
+  <div id="data-status-notice" class="q-warnings" style="display:none"></div>
+
   <div id="warnings-container" class="q-warnings"></div>
 
   <div id="snapshot-panel" style="display:none"></div>
@@ -3447,7 +3449,7 @@ header {
   async function loadViewScripts(srcs) {
     for (const src of srcs) await loadScript(src);
   }
-  const V = '?v=169';
+  const V = '?v=171';
   const VIEW_SCRIPTS = {
     question:          [_CDN_MARKED, _CDN_PURIFY, 'js/question.js'+V],
     account:           ['js/account.js'+V],

@@ -123,6 +123,15 @@ const ponderInd = document.getElementById('ind-ponder');
 const rpcInd    = document.getElementById('ind-rpc');
 const cacheInd  = document.getElementById('ind-cache');
 const indGroup  = document.getElementById('data-ind-group');
+
+// Data-source health, drives the #data-status-notice banner and keeps a definite
+// answer from rendering when there is no trusted source (see renderDataStatus).
+//   indexerDown   — the indexer (GraphQL) did not serve the question
+//   rpcDataFailed — indexer down AND the question's creation event couldn't be got from
+//                   RPC logs or cache, so there's no question text/template to show at all
+//   rpcUnverified — indexer served data but the RPC couldn't be reached to verify it
+//   inconsistent  — indexer data hard-mismatches the chain (content/template/timeout/arbitrator)
+const dataStatus = { indexerDown: false, rpcDataFailed: false, rpcUnverified: false, inconsistent: false };
 if (cacheInd && !cacheInd._qPanelAttached) {
   cacheInd._qPanelAttached = true;
   QCache.attachPanel(cacheInd);
@@ -1352,6 +1361,34 @@ function renderWarnings(data) {
   }
 }
 
+// Surface the data-source condition as a visible banner (#data-status-notice).
+// Only the actionable states are shown; benign ones (consistent, indexer lag,
+// index-only via RPC) stay silent. Severity: red for no-source / inconsistency,
+// amber for "couldn't verify".
+function renderDataStatus() {
+  const box = document.getElementById('data-status-notice');
+  if (!box) return;
+  const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+  const warnIcon = `<svg class="q-warning-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+
+  const noData = dataStatus.indexerDown && dataStatus.rpcDataFailed;
+  let level = null, body = null;
+  if (noData) {
+    level = 'danger';
+    body = `Couldn't load this question. Both the indexer and the RPC node for ${esc(chainName(CHAIN_ID))} are unreachable, so the answer and status can't be shown.`;
+  } else if (dataStatus.inconsistent) {
+    level = 'danger';
+    body = `The data from the indexer doesn't match the data from the connected RPC node. One or both of these may be broken or malicious. Using RPC node data.`;
+  } else if (dataStatus.rpcUnverified) {
+    level = 'warn';
+    body = `Couldn't reach an RPC node to verify this data. The answer shown comes from the indexer and hasn't been confirmed on-chain.`;
+  }
+
+  if (!level) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="q-warning ${level}">${warnIcon}<div class="q-warning-text"><span>${body}</span></div></div>`;
+  box.style.display = '';
+}
+
 // ── Answer display ────────────────────────────────────────────────────────────
 function getAnswerDisplay(bytes32, qjson) {
   const label = bytes32ToLabel(bytes32, qjson) || '?';
@@ -2445,6 +2482,9 @@ async function verifyWithRpc(data) {
         : Promise.resolve(null),
     ]);
 
+    // RPC couldn't return the question struct → we can't verify the indexer's data.
+    if (q === null) dataStatus.rpcUnverified = true;
+
     const bestAnswer  = q?.best_answer  ?? null;
     const historyHash = q?.history_hash ?? null;
     const bond        = q?.bond         ?? null;
@@ -2685,6 +2725,7 @@ async function verifyWithRpc(data) {
       } catch { /* best-effort — never block the UI */ }
     })();
   } else {
+    dataStatus.inconsistent = true;
     ind.classList.add('fail');
     const failMsg = `Inconsistency: ${errors.join('; ')}`;
     ind.title = `Ponder — WARNING: ${failMsg}`;
@@ -2692,6 +2733,8 @@ async function verifyWithRpc(data) {
     ind.dataset.ponderUrl = window.RealitySettings?.getPonderUrl(CHAIN_ID) || `/graphql/${CHAIN_ID}`;
     console.warn('[reality.eth] RPC verification discrepancies:', errors);
   }
+
+  renderDataStatus();
 
   console.log(`[reality.eth] verifyWithRpc: done — needsEventFetch=${needsEventFetch} liveStateUpdated=${liveStateUpdated} newEntryPushed=${newEntryPushed}`);
 
@@ -2912,9 +2955,15 @@ async function main(hintAddr) {
     }
     data.fromPonder = true;
   } catch {
+    dataStatus.indexerDown = true;
     if (!reality) {
+      // No indexer and no RPC provider at all — nothing to load. The red
+      // #data-status-notice carries the explanation.
+      dataStatus.rpcDataFailed = true;
+      renderDataStatus();
+      document.getElementById('status-card')?.style.setProperty('display', 'none');
       const titleEl = document.getElementById('question-title');
-      if (titleEl) titleEl.textContent = 'Failed to load question (no data source available).';
+      if (titleEl) titleEl.textContent = '';
       return;
     }
     document.getElementById('rpc-loading-note')?.style.removeProperty('display');
@@ -2974,6 +3023,12 @@ async function main(hintAddr) {
           reality, reality.filters.LogNewAnswer(null, QUESTION_ID), answerStartBlock, currentBlock);
         await QCache.put(CHAIN_ID, CONTRACT, QUESTION_ID, qEv, rawAnswerEvents, currentBlock);
       }
+
+      // The question text and template live only in the creation event (LogNewQuestion,
+      // fetched via eth_getLogs or served from cache) — never in the eth_call struct.
+      // With the indexer down and no qEv, we have neither source and genuinely cannot
+      // display the question, however well plain eth_call reads are working.
+      if (qEv === null) dataStatus.rpcDataFailed = true;
 
       const templateId  = qEv ? Number(qEv.args.template_id) : 0;
       const questionStr = qEv ? qEv.args.question : '';
@@ -3177,6 +3232,21 @@ async function main(hintAddr) {
   let walletHookSet = false;
 
   _renderDynamic = function() {
+    // Nothing loaded: the indexer is down and the question's creation event couldn't be
+    // fetched from RPC logs or cache. Show "Unavailable" in the answer banner, suppress
+    // the status card / answer form / history, and let the red #data-status-notice explain.
+    if (dataStatus.indexerDown && dataStatus.rpcDataFailed) {
+      const banner = qPage.querySelector('#answer-banner');
+      if (banner) {
+        banner.innerHTML = `<div class="card-title">Answer</div><span class="answer-banner-value answer-banner-inv">Unavailable</span>`;
+        banner.style.display = '';
+      }
+      qPage.querySelector('#status-card')?.style.setProperty('display', 'none');
+      if (formAreaEl?.isConnected) { formAreaEl.remove(); formAreaEl = null; }
+      renderDataStatus();
+      return;
+    }
+
     const finalized  = isFinalized(data.finalizeTS) && !data.isPendingArbitration;
     const beforeOpen = isBeforeOpening(data.openingTS);
     const supportsReopen = hasContractFeature('reopen-question');
@@ -3487,6 +3557,7 @@ async function main(hintAddr) {
   // 6. Contract warnings need meta; rebuild form afterwards with correct metaMajorVersion.
   await contractsMetaPromise;
   renderWarnings(data);
+  renderDataStatus();
   renderSnapshotPanel(data.qjson?.title || ''); // async, non-blocking
   lastFormState = null; // force form rebuild now that metaMajorVersion is available
   _renderDynamic();
