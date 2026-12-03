@@ -104,6 +104,7 @@
         "network_name": "gnosis",
         "realityETHIndexerSupport": true,
         "indexer_batch_size": 5000,
+        "no_explorer_refresh": true,
         "blocksPerDay": 17280
     },
     "130": {

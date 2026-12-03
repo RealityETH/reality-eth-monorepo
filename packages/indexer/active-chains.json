@@ -54,7 +54,7 @@
     "id": 100,
     "name": "gnosis",
     "batchSize": 5000,
-    "noExplorerRefresh": false,
+    "noExplorerRefresh": true,
     "startBlock": 14005802,
     "addresses": [
       "0x79e32ae03fb27b07c89c0c568f80287c01ca2e57",
