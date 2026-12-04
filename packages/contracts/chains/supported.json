@@ -113,7 +113,7 @@
         "atprotoBot": "did:plc:u4d5v5zsl5jb2y33vtfhyjo5",
         "network_name": "unichain",
         "realityETHIndexerSupport": true,
-        "indexer_batch_size": 10000,
+        "indexer_batch_size": 1000,
         "blocksPerDay": 43200
     },
     "137": {

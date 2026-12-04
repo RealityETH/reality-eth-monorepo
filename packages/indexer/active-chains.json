@@ -69,7 +69,7 @@
   {
     "id": 130,
     "name": "unichain",
-    "batchSize": 10000,
+    "batchSize": 1000,
     "noExplorerRefresh": false,
     "startBlock": 8561869,
     "addresses": [
