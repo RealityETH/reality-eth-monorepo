@@ -430,18 +430,20 @@ sudo install -d -o rcdev -g www-data -m 750 /var/www/indexer-backup
 # (set it in the backup's systemd unit / cron so it's used every run)
 ```
 
-Add an auth-protected, TLS-only, IP-locked location to the **DNS vhost**
-(`indexer.reality.gwei.name.conf`, inside its `server { listen 443 ssl; ... }` block):
+The auth-protected, TLS-only, IP-locked `location = /backup/latest.dump` already lives
+in the tracked vhost `monitoring/indexer.reality.gwei.name.conf`, with the standby IP as
+an RFC-5737 placeholder (`203.0.113.4`). Install it by copying the tracked file over the
+live one, substituting the standby's real public IP in the same step:
 
-```nginx
-location = /backup/latest.dump {
-    allow   <standby-public-ip>;   # defence in depth: only the standby's IP
-    deny    all;
-    auth_basic           "indexer backup";
-    auth_basic_user_file /etc/nginx/indexer-backup.htpasswd;
-    alias  /var/www/indexer-backup/latest.dump;
-}
+```bash
+sudo sed 's/203\.0\.113\.4/<standby-public-ip>/' \
+    packages/indexer/monitoring/indexer.reality.gwei.name.conf \
+    > /etc/nginx/sites-available/indexer.reality.gwei.name.conf
+sudo nginx -t && sudo systemctl reload nginx
 ```
+
+(`sites-enabled/indexer.reality.gwei.name.conf` is a symlink to that file, so no extra
+step. The rest of the vhost is unchanged, so this is a safe whole-file replace.)
 
 Create the password (long and random — it's machine-to-machine, not for a human):
 
