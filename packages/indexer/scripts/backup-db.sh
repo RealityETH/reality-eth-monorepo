@@ -10,11 +10,19 @@
 # The .tgz holds secrets, so it is written chmod 600. Both must be copied off-box to
 # actually protect against losing this machine.
 #
+# After a dump passes verification it is also published as a single "latest.dump" in a
+# web-served directory, for a standby box to pull over HTTPS (see pull-backup.sh and
+# SETUP.md "Off-site sync"). Only the latest is kept there, and it is swapped in
+# atomically (rename(2)), so nginx never serves a half-written file. Set INDEXER_SERVE_DIR
+# to an empty string to disable publishing.
+#
 #   ./scripts/backup-db.sh
 #
 # Overridable via env:
 #   INDEXER_BACKUP_DIR   where backups are written (default ~/backups/indexer-db)
 #   INDEXER_BACKUP_KEEP  how many recent backups of each kind to retain (default 7)
+#   INDEXER_SERVE_DIR    web-served dir for latest.dump (default $INDEXER_BACKUP_DIR/served;
+#                        empty = don't publish). Must be readable by the nginx user.
 
 set -euo pipefail
 
@@ -23,6 +31,7 @@ INDEXER_DIR="$(dirname "$HERE")"              # packages/indexer
 ENV_FILE="$INDEXER_DIR/.env.local"
 BACKUP_DIR="${INDEXER_BACKUP_DIR:-$HOME/backups/indexer-db}"
 KEEP="${INDEXER_BACKUP_KEEP:-7}"
+SERVE_DIR="${INDEXER_SERVE_DIR-$BACKUP_DIR/served}"   # single-hyphen: unset -> default, empty -> off
 
 [ -f "$ENV_FILE" ] || { echo "ERROR: $ENV_FILE not found" >&2; exit 1; }
 DB_URL="$(grep -m1 '^DATABASE_URL=' "$ENV_FILE" | cut -d= -f2- | tr -d '"')"
@@ -44,6 +53,23 @@ if pg_restore --list "$OUT" >/dev/null 2>&1; then
 else
     echo "ERROR: dump failed verification (pg_restore --list)" >&2
     exit 1
+fi
+
+# Publish the just-verified dump as the single "latest.dump" in a web-served dir, for a
+# disk-constrained standby to pull over HTTPS. Only the latest is kept here; history
+# lives in $BACKUP_DIR. The swap is atomic: we write a temp file on the same filesystem
+# and rename(2) it over latest.dump, so a reader (nginx) sees either the old whole file
+# or the new whole file, never a partial one.
+if [ -n "$SERVE_DIR" ]; then
+    mkdir -p "$SERVE_DIR"
+    rm -f "$SERVE_DIR"/.latest.dump.*      # clear any temp left by a crashed earlier run
+    SERVE_TMP="$SERVE_DIR/.latest.dump.$$"
+    # Copy to a temp file on the same filesystem, then rename(2) it over latest.dump.
+    # The copy is a distinct inode, so the rename is a clean atomic swap with no aliasing.
+    cp -f "$OUT" "$SERVE_TMP"
+    chmod 644 "$SERVE_TMP"                 # nginx (www-data) must read it; dump is public chain data
+    mv -f "$SERVE_TMP" "$SERVE_DIR/latest.dump"   # atomic replace
+    echo "Published $SERVE_DIR/latest.dump (for standby pull)"
 fi
 
 # Secrets + live runtime state (small, not in git). Paired with the dump by

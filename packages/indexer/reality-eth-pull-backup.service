@@ -1,0 +1,18 @@
+[Unit]
+# Runs on the STANDBY box. Pulls the latest DB dump from the primary over HTTPS.
+# Paired with reality-eth-pull-backup.timer. See SETUP.md "Off-site sync".
+Description=Pull latest reality.eth indexer DB dump from the primary
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=rcdev
+WorkingDirectory=/srv/rcdev/reality-eth-design/packages/indexer
+# Secrets (PRIMARY_BACKUP_URL, PRIMARY_BACKUP_AUTH, optionally RESTORE_AFTER_PULL,
+# PRIMARY_CA_CERT) live here, NOT in git. The leading '-' lets the unit load even if
+# the file is briefly absent; the script itself errors out if the vars are unset.
+EnvironmentFile=-/etc/reality-eth-pull.env
+ExecStart=/srv/rcdev/reality-eth-design/packages/indexer/scripts/pull-backup.sh
+StandardOutput=append:/srv/rcdev/reality-eth-design/packages/indexer/pull-backup.log
+StandardError=append:/srv/rcdev/reality-eth-design/packages/indexer/pull-backup.log

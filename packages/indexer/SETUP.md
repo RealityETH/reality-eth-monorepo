@@ -391,3 +391,110 @@ the `ssl_certificate` paths in `indexer-ip.conf`; and change `PINNED_IPS` in
 `packages/frontend/webroot/js/settings.js` (then bump its `?v=` in `index.html`). Until
 that is done, clients reach the standby only via the DNS vhost
 (`indexer.reality.gwei.name`).
+
+## Off-site sync (standby pulls the latest dump)
+
+To keep a standby box current without re-indexing, have the **standby pull** the latest
+dump from the primary over HTTPS. The direction matters for security: the pulling box
+holds a credential *to* the primary, but the primary holds **no** credential pointing at
+the standby — so a compromise of the exposed primary can't pivot outward, and the
+credential only ever grants *read of one file over nginx*, never a shell.
+
+```
+  primary                                   standby
+  ┌─────────────────────────┐   HTTPS GET   ┌──────────────────────────┐
+  │ backup-db.sh             │   basic auth  │ pull-backup.sh (timer)   │
+  │  dump + verify           │◄──────────────│  fetch → verify → swap   │
+  │  publish served/latest.  │   latest.dump │  keep only latest.dump   │
+  │  dump (atomic)           │──────────────►│  (optional: restore)     │
+  └─────────────────────────┘               └──────────────────────────┘
+```
+
+Only the **DB dump** is synced this way (public blockchain data). The secret/state
+tarball changes rarely — move `indexer-state-*.tgz` by hand on the rare occasions a key
+or password changes; keep it out of the web-served directory.
+
+### On the primary: publish the latest dump
+
+`backup-db.sh` already publishes each verified dump as a single `latest.dump` in
+`$INDEXER_SERVE_DIR` (default `~/backups/indexer-db/served/`). Only the latest is kept
+there, and it is swapped in with `rename(2)`, so nginx never serves a half-written file.
+
+Point `INDEXER_SERVE_DIR` at a directory the nginx user (`www-data`) can traverse and
+read — a path under `$HOME` usually can't be (nginx lacks `x` on the home dir). A
+dedicated dir is cleanest:
+
+```bash
+sudo install -d -o rcdev -g www-data -m 750 /var/www/indexer-backup
+# then run backups with:  INDEXER_SERVE_DIR=/var/www/indexer-backup ./scripts/backup-db.sh
+# (set it in the backup's systemd unit / cron so it's used every run)
+```
+
+Add an auth-protected, TLS-only, IP-locked location to the **DNS vhost**
+(`indexer.reality.gwei.name.conf`, inside its `server { listen 443 ssl; ... }` block):
+
+```nginx
+location = /backup/latest.dump {
+    allow   <standby-public-ip>;   # defence in depth: only the standby's IP
+    deny    all;
+    auth_basic           "indexer backup";
+    auth_basic_user_file /etc/nginx/indexer-backup.htpasswd;
+    alias  /var/www/indexer-backup/latest.dump;
+}
+```
+
+Create the password (long and random — it's machine-to-machine, not for a human):
+
+```bash
+BACKUP_PW="$(openssl rand -base64 30)"
+sudo sh -c "printf 'standby:%s\n' \"\$(openssl passwd -apr1 '$BACKUP_PW')\" > /etc/nginx/indexer-backup.htpasswd"
+sudo chmod 640 /etc/nginx/indexer-backup.htpasswd
+sudo chown root:www-data /etc/nginx/indexer-backup.htpasswd
+sudo nginx -t && sudo systemctl reload nginx
+echo "standby auth = standby:$BACKUP_PW"   # put this in the standby's env file, then clear scrollback
+```
+
+> Using the DNS vhost (stable cert) is simplest for server-to-server pulls. You *can*
+> serve it from the pinned-IP vhost instead to avoid trusting DNS, but that cert is
+> short-lived (~6 days) and tied to the IP — only worth it if you want the no-DNS
+> property here too.
+
+### On the standby: pull on a timer
+
+`scripts/pull-backup.sh` fetches `latest.dump`, verifies it with `pg_restore --list`,
+and atomically replaces its single kept copy. The password is read from an env file and
+passed to curl via stdin, so it never shows up in `ps`. Install the unit + timer:
+
+```bash
+sudo cp reality-eth-pull-backup.service reality-eth-pull-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now reality-eth-pull-backup.timer
+```
+
+Create `/etc/reality-eth-pull.env` (root-owned, `chmod 600` — it holds the password):
+
+```ini
+PRIMARY_BACKUP_URL=https://indexer.reality.gwei.name/backup/latest.dump
+PRIMARY_BACKUP_AUTH=standby:<the-password-from-above>
+# RESTORE_AFTER_PULL=1     # uncomment to pg_restore into the local DB after each pull
+# PULL_DEST_DIR=/home/rcdev/backups/indexer-db
+```
+
+Test it once and check the timer:
+
+```bash
+sudo systemctl start reality-eth-pull-backup.service   # one immediate pull
+cat packages/indexer/pull-backup.log
+systemctl list-timers reality-eth-pull-backup.timer
+```
+
+### Restoring from the pulled dump
+
+The pull keeps `latest.dump` ready but does **not** touch Postgres by default. To apply
+it (replacing current contents), either set `RESTORE_AFTER_PULL=1` in the env file, or
+restore by hand — the role and database must already exist (see
+[Restoring onto a new box](#restoring-onto-a-new-box) step 3 for first-time creation):
+
+```bash
+pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" ~/backups/indexer-db/latest.dump
+```

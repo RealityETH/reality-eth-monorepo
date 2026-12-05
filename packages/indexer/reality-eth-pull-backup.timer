@@ -1,0 +1,13 @@
+[Unit]
+Description=Periodically pull the latest reality.eth indexer DB dump
+
+[Timer]
+# Pull a few times a day. Match or slightly trail the primary's backup cadence —
+# pulling more often than the primary dumps just re-fetches the same file.
+OnCalendar=*-*-* 02,08,14,20:15:00
+# If the box was off when a run was due, pull once on the next boot.
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
