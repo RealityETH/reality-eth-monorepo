@@ -6,10 +6,46 @@ See `packages/ponder/README.md` for a high-level architecture overview.
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 18+ (this box runs v22 via nvm)
 - PostgreSQL 14+ (same instance used by Ponder)
-- RPC URLs for each chain set in `packages/ponder/.env.local`
+- RPC URLs for each chain set in `packages/indexer/.env.local`
 - nginx proxying `/graphql` to the GraphQL server (port 42070)
+
+## Installing prerequisites (fresh Ubuntu 22.04 server)
+
+Skip this if the packages are already present. Run as a sudo-capable user. The examples
+throughout assume a non-root service user named `rcdev` that owns and runs the indexer —
+create one (`sudo adduser rcdev`) if it doesn't exist, and adjust the username/paths (and
+the `User=` line in the systemd units) if you use a different name.
+
+```bash
+# System packages: PostgreSQL (server + client: psql / pg_dump / pg_restore), nginx, git,
+# and build tools in case an npm dependency needs to compile a native module.
+sudo apt-get update
+sudo apt-get install -y postgresql nginx git build-essential python3 curl ca-certificates
+
+# certbot via snap — the apt build (1.21) is too old to issue the bare-IP cert (see the
+# pinned-IP section); the snap also provides the --nginx plugin for the DNS vhost.
+sudo snap install --classic certbot
+sudo ln -sf /snap/bin/certbot /usr/bin/certbot
+
+# Node.js via nvm, AS the service user (the systemd units reference an nvm node path).
+sudo -iu rcdev bash <<'EOF'
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"
+nvm install 22          # must match the version pinned in the .service files
+node --version
+EOF
+```
+
+Ubuntu 22.04 ships PostgreSQL 14 and starts it automatically (`systemctl status
+postgresql`). The `postgres` superuser used by the restore steps (`sudo -u postgres`)
+exists out of the box via peer auth.
+
+> **Node version must match the service files.** The three `*.service` files hard-code an
+> nvm path like `/home/rcdev/.nvm/versions/node/vX.Y.Z/bin/node`. Install that exact
+> version with `nvm install`, or edit the `ExecStart`/`PATH` lines to match what you
+> installed — otherwise the services won't start.
 
 ## 1. Database schema
 
@@ -42,7 +78,7 @@ node ../ponder/scripts/fetch-event-blocks.js polygon
 node sync.js
 ```
 
-`sync.js` reads RPC URLs from `packages/ponder/.env.local`, writes a PID file at `sync.pid`, and starts syncing all configured chains. On startup it refreshes the sparse block index for every currently-active chain before syncing.
+`sync.js` reads RPC URLs from `packages/indexer/.env.local`, writes a PID file at `sync.pid`, and starts syncing all configured chains. On startup it refreshes the sparse block index for every currently-active chain before syncing.
 
 ## 3b. Start the GraphQL server
 
@@ -160,6 +196,16 @@ port-80 server block in `indexer-ip.conf` serves the http-01 challenge from
 `/var/www/letsencrypt`; the port-443 block is commented out until the cert exists
 (uncomment and reload after issuing).
 
+Install a recent certbot first — Ubuntu 22.04 ships 1.21.0 via apt, which **cannot**
+issue IP certs, so use the snap:
+
+```bash
+sudo apt-get remove -y certbot            # only if the apt build is present
+sudo snap install --classic certbot
+sudo ln -sf /snap/bin/certbot /usr/bin/certbot
+certbot --version                          # must report >= 5.4.0
+```
+
 Issue the cert (replace the IP/email with this box's values):
 
 ```bash
@@ -198,7 +244,7 @@ sudo systemctl enable --now reality-eth-indexer reality-eth-serve reality-eth-wa
 
 Key notes:
 
-- All three scripts read `packages/ponder/.env.local` at startup (dotenv).
+- All three scripts read `packages/indexer/.env.local` at startup (dotenv).
 - `reality-eth-watcher` declares `Requires=reality-eth-indexer` so systemd starts them in order.
 - `sync.js` handles `SIGHUP` gracefully (reloads `sync-config.json`); `SIGTERM` causes a clean exit.
 - `reality-eth-serve` and `packages/ponder/reality-eth-ponder` both bind port 42070 — enable only one.
@@ -246,3 +292,102 @@ node sync.js --refresh <chain> [<chain2> ...]
 ```
 
 Without `--refresh`, everything above the stored HWM is scanned in full `eth_getLogs` ranges. With `--refresh`, the HWM is advanced to the current tip via the block explorer API first, so only the short tail needs range scanning.
+
+## Backup & restore
+
+The repo + `schema.sql` describe how to *build* a fresh indexer. To stand up a working
+copy (e.g. on a standby box) without re-indexing every chain from scratch, you also need
+state that is **not in git**.
+
+### What to back up (not in git)
+
+| What | Where | Why |
+|---|---|---|
+| **PostgreSQL data** | the DB named in `DATABASE_URL` (localhost); the indexer uses the `reality` schema | the indexed events themselves — not in the repo at all. Rebuilding means re-scanning every chain (days of RPC calls), and BNB cannot be re-seeded from a free API |
+| **`.env.local`** | `packages/indexer/.env.local` | RPC URLs, Alchemy/Infura/Etherscan keys, `DATABASE_URL` — hand-assembled secrets |
+| **`.telegram.env`** | `packages/indexer/monitoring/.telegram.env` | healthcheck alert credentials (only needed if you want alerting) |
+| Live sparse index *(optional)* | `known-event-blocks.runtime.json`, `known-event-blocks-meta.runtime.json` | more current than the tracked seed; optional, because the tracked `known-event-blocks.json` / `-meta.json` bootstrap all chains (BNB included) |
+
+Everything else (`node_modules/`, `generated/`, `*.log`, `sync.pid`, `sync-config.json`)
+is reproducible and need not be backed up.
+
+### Making a backup
+
+`scripts/backup-db.sh` does both halves — it dumps the database and bundles the
+secret/state files into a paired tarball, verifies the dump, and keeps the newest 7 of
+each:
+
+```bash
+cd packages/indexer
+./scripts/backup-db.sh
+```
+
+Output lands in `~/backups/indexer-db/` (override with `INDEXER_BACKUP_DIR`):
+
+- `ponder-<timestamp>.dump` — whole-database, custom-format dump (`pg_dump -Fc`)
+- `indexer-state-<timestamp>.tgz` — `.env.local`, `monitoring/.telegram.env`, and the
+  runtime sparse index; written `chmod 600` because it holds secrets
+
+**Copy both off-box.** On-box backups don't survive losing the box.
+
+### Restoring onto a new box
+
+0. **Install the OS prerequisites** — PostgreSQL, nginx, git, Node (nvm), certbot — see
+   [Installing prerequisites (fresh Ubuntu 22.04 server)](#installing-prerequisites-fresh-ubuntu-2204-server).
+
+1. **Clone the repo** at the same branch and install deps in **both** packages — `serve.js`
+   imports `@ponder/core` from ponder's `node_modules`:
+
+   ```bash
+   git clone <repo> reality-eth-design && cd reality-eth-design
+   (cd packages/ponder  && npm install)
+   (cd packages/indexer && npm install)
+   ```
+
+2. **Restore secrets + runtime state:**
+
+   ```bash
+   tar xzf ~/backups/indexer-db/indexer-state-<timestamp>.tgz -C packages/indexer
+   ```
+
+3. **Recreate the database.** The dump holds only the database *contents* (schemas +
+   data) — **not** the Postgres role or the database itself, and grants are stripped
+   (`--no-owner --no-privileges`). So create the login role named in `DATABASE_URL` and a
+   database owned by it first, then restore **as that role** so it ends up owning
+   everything it needs:
+
+   ```bash
+   set -a; . packages/indexer/.env.local; set +a    # DATABASE_URL -> user/pass/dbname
+   sudo -u postgres psql -c "CREATE ROLE <user> LOGIN PASSWORD '<pass>';"
+   sudo -u postgres createdb -O <user> <dbname>      # names must match DATABASE_URL
+   pg_restore -d "$DATABASE_URL" --no-owner ~/backups/indexer-db/ponder-<timestamp>.dump
+   ```
+
+   (Restoring as a superuser instead leaves objects owned by that superuser; since grants
+   were stripped, the app's `<user>` could then fail to read them — hence restore *as* the
+   app role.) Do **not** pre-apply `schema.sql`: the dump already carries the schema DDL.
+
+   With no dump, create the role + empty database as above, then apply the schema and let
+   the indexer re-index from the tracked sparse seed (slow, but works):
+
+   ```bash
+   psql "$DATABASE_URL" -f packages/indexer/schema.sql
+   ```
+
+4. **Install the systemd units** (see [Systemd](#systemd)) and start them. The `.service`
+   files pin an nvm node path in `ExecStart`/`PATH` — install that node version (or edit
+   the path to match the box), or the service won't start.
+
+5. **nginx + certs:** copy `monitoring/indexer.reality.gwei.name.conf` (and, for the
+   pinned IP, `monitoring/indexer-ip.conf`) into `sites-available`, enable them, and issue
+   certs. Reissue rather than copy `/etc/letsencrypt` — use the IP-cert steps above and
+   the DNS vhost's normal certbot flow.
+
+### Caveat: a new box has a new IP
+
+The pinned-IP cert and the frontend `PINNED_IPS` map are tied to `141.94.131.139`. On a
+different box you must: reissue the IP cert for the new address; update `server_name` and
+the `ssl_certificate` paths in `indexer-ip.conf`; and change `PINNED_IPS` in
+`packages/frontend/webroot/js/settings.js` (then bump its `?v=` in `index.html`). Until
+that is done, clients reach the standby only via the DNS vhost
+(`indexer.reality.gwei.name`).
