@@ -1,5 +1,6 @@
 /**
- * Generates packages/ponder/ponder.config.ts from packages/contracts/generated/contracts.json.
+ * Generates packages/ponder/ponder.config.ts from packages/contracts/generated/contracts.json
+ * and generated/crowdfunds.json.
  * Chain names are derived from the network_name field in generated/chains.json (populated from
  * chains/supported.json and chainlist.org data).
  *
@@ -15,6 +16,7 @@ const projectBase = path.resolve(__dirname, '..');
 const ponderPkg   = path.resolve(projectBase, '../ponder');
 const contracts   = JSON.parse(fs.readFileSync(path.join(projectBase, 'generated/contracts.json'), 'utf8'));
 const chains      = JSON.parse(fs.readFileSync(path.join(projectBase, 'generated/chains.json'),    'utf8'));
+const crowdfunds  = JSON.parse(fs.readFileSync(path.join(projectBase, 'generated/crowdfunds.json'), 'utf8'));
 
 // Ponder chain name derived from chains.json network_name:
 // lowercase, hyphens/spaces → underscores. Falls back to "chain_{id}".
@@ -112,6 +114,12 @@ for (const [cidStr, byToken] of Object.entries(contracts)) {
   }
 }
 
+// crowdfund: chainId → { address, block }, only on chains that also have RealityETH contracts
+const crowdfund = {};
+for (const [cidStr, data] of Object.entries(crowdfunds)) {
+  if (data.address && chainIds.has(Number(cidStr))) crowdfund[Number(cidStr)] = data;
+}
+
 // ── Sort order ────────────────────────────────────────────────────────────────
 
 // Priority chains come first in output (major production chains)
@@ -146,8 +154,14 @@ p(
   'import type { Abi } from "abitype";',
   'import rawAbi from "@reality.eth/contracts/abi/solc-0.8.6/RealityETH-3.2.abi.json";',
   'const abi = rawAbi as unknown as Abi;',
-  '',
 );
+if (Object.keys(crowdfund).length) {
+  p(
+    'import rawCrowdfundAbi from "@reality.eth/contracts/abi/solc-0.8.20/RealityETH_Crowdfund.abi.json";',
+    'const crowdfundAbi = rawCrowdfundAbi as unknown as Abi;',
+  );
+}
+p('');
 
 // Use double-quoted strings so ${id} is literal in the TypeScript output
 p(
@@ -208,6 +222,23 @@ for (const cid of sortedCids) {
   p(`      abi,`);
   p(`      chain: {`);
   p(`        ${n}: { address: ${addrVal}, startBlock: ${startBlock} },`);
+  p(`      },`);
+  p(`    }}),`);
+  p('');
+}
+
+// RealityETH_Crowdfund, one per chain
+const crowdfundCids = sortedCids.filter(cid => crowdfund[cid]);
+if (crowdfundCids.length) {
+  const guardExpr = crowdfundCids.length === 1
+    ? `has(${crowdfundCids[0]})`
+    : `(${crowdfundCids.map(c => `has(${c})`).join(' || ')})`;
+  p(`    ...(${guardExpr} && { RealityETH_Crowdfund: {`);
+  p(`      abi: crowdfundAbi,`);
+  p(`      chain: {`);
+  for (const cid of crowdfundCids) {
+    p(`        ...(has(${cid}) && { ${cname(cid)}: { address: "${crowdfund[cid].address}", startBlock: ${crowdfund[cid].block || 0} } }),`);
+  }
   p(`      },`);
   p(`    }}),`);
   p('');

@@ -85,6 +85,12 @@ Supported networks are hard-coded in the `deploy.js` file. You may also wish to 
 
 Once the deployment is complete, run `npm run-script generate`. Never edit the `generated/` files directly.
 
+RealityETH_Crowdfund, which lets several people pool the bond for an answer, is deployed once per chain and serves every RealityETH contract on it:
+
+`$ node deploy.js Crowdfund - <network>`
+
+This writes *chains/crowdfunds/<chain_id>/RealityETH_Crowdfund.json*. Run `npm run-script generate` and `node scripts/generate_website_data.js --install`, and the question page shows crowdfunds on that chain.
+
 ## Adding your contracts to the dapp
 
 For a new deployment to show up in the dapp it is necessary to rebuild the dapp with the updated `packages/contracts`. For Graph support to work in the dapp, the Subgraph will also need to be republished, using the code under `packages/graph`. If the chain has not been used before, it also needs to be added to `packages/dapp/src/index.html`.

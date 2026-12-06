@@ -19,7 +19,7 @@ If starting from a fresh database, apply the schema:
 psql "$DATABASE_URL" -f schema.sql
 ```
 
-`schema.sql` creates the `reality` schema with tables for questions, responses, templates, claims, and sync state. It is safe to run on an existing database (all statements use `CREATE TABLE IF NOT EXISTS`).
+`schema.sql` creates the `reality` schema with tables for questions, responses, templates, claims, crowdfunds, and sync state. It is safe to run on an existing database (all statements use `CREATE TABLE IF NOT EXISTS`).
 
 ## 2. Seed initial data (optional)
 

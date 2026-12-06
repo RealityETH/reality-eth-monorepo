@@ -167,7 +167,30 @@ const claim = onchainTable(
   })
 );
 
-const schema = { template, question, response, claim };
+const crowdfund = onchainTable(
+  'crowdfund',
+  {
+    id:               text().primaryKey(),
+    crowdfundId:      hex().notNull(),
+    contract:         hex().notNull(),
+    chainId:          integer().notNull(),
+    questionId:       text().notNull(),
+    answer:           hex().notNull(),
+    bond:             bigint().notNull(),
+    maxPrevious:      bigint().notNull(),
+    token:            hex().notNull(),
+    createdBlock:     bigint().notNull(),
+    createdLogIndex:  bigint().notNull(),
+    createdTxHash:    hex().notNull(),
+    createdTimestamp: bigint().notNull(),
+  },
+  (table) => ({
+    questionIdx: index().on(table.questionId),
+    chainIdx:    index().on(table.chainId),
+  })
+);
+
+const schema = { template, question, response, claim, crowdfund };
 
 // ── Database ─────────────────────────────────────────────────────────────────
 
