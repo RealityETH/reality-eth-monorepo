@@ -174,7 +174,12 @@ const priv = fs.readFileSync(secrets_dir + '/' + chain + '.sec', 'utf8').replace
 ensure_chain_directory_exists(chain_id, token_name);
 
 if (task == 'RealityETH') {
-    deployRealityETH();
+    deployRealityETH().then(function() {
+        process.exit(0);
+    }).catch(function(err) {
+        console.error('deploy failed:', err);
+        process.exit(1);
+    });
 } else if (task == 'Arbitrator') {
     deployArbitrator();
 } else if (task == 'ERC20') {
@@ -268,7 +273,6 @@ async function deployRealityETH() {
     console.log(txt);
 
     const feeOverrides = await waitForGas(provider);
-    const txConfig = { ...defaultConfigs, ...feeOverrides };
 
     if (deployed_at) {
 
@@ -285,38 +289,55 @@ async function deployRealityETH() {
         }
 
         //console.log('result was', result);
-        store_deployed_contract(tmpl, chain_id, token_name, settings); 
+        store_deployed_contract(tmpl, chain_id, token_name, settings);
         if (isERC20()) {
-            console.log('Setting token')
-            conninst.setToken(token_address);
+            await setTokenAndWait(conninst, provider, signer);
         }
 
     } else {
-        confac.deploy(txConfig).then(function(result) {
-            const txid = result.deployTransaction.hash;
-            const address = result.address;
-            console.log('storing address', address);
-            console.log('deploying at address with tx ', txid);
-            result.deployed().then(function(depres) {
-                // console.log('depres', depres);
-                const settings = {
-                    "address": address,
-                    "block": depres.provider._lastBlockNumber,
-                    "token_address": token_address,
-                    "notes": null,
-                    "arbitrators": {}
-                }
-
-                //console.log('result was', result);
-                store_deployed_contract(tmpl, chain_id, token_name, settings);
-                if (isERC20()) {
-                    console.log('Setting token')
-                    result.setToken(token_address);
-                }
-            });
-
-        });
+        // Estimate deploy gas rather than using a fixed limit. The RealityETH_ERC20
+        // constructor seeds several template strings and needs ~30M gas — far above
+        // the old hardcoded 4.5M, which silently ran out of gas (status 0, gasUsed ==
+        // gasLimit) and reverted the whole deploy. Add 25% headroom.
+        const estimated = await provider.estimateGas({ from: signer.address, data: confac.getDeployTransaction().data });
+        const gasLimit = estimated.mul(125).div(100);
+        console.log('estimated deploy gas', estimated.toString(), '-> gasLimit', gasLimit.toString());
+        const txConfig = { ...feeOverrides, gasLimit };
+        const result = await confac.deploy(txConfig);
+        const address = result.address;
+        const txid = result.deployTransaction.hash;
+        console.log('storing address', address);
+        console.log('deploying at address with tx ', txid);
+        // Wait for the deploy to be mined so we record the real deployment block
+        // (not the provider's last-seen block) and so the nonce is settled before
+        // we send setToken.
+        const receipt = await result.deployTransaction.wait();
+        const settings = {
+            "address": address,
+            "block": receipt.blockNumber,
+            "token_address": token_address,
+            "notes": null,
+            "arbitrators": {}
+        }
+        store_deployed_contract(tmpl, chain_id, token_name, settings);
+        if (isERC20()) {
+            await setTokenAndWait(result, provider, signer);
+        }
     }
+}
+
+// Send setToken and wait for it to mine. Done as a distinct, awaited step after
+// the deploy is mined: an explicit latest-based nonce avoids the nonce-too-low
+// race from a stale `pending` count, and awaiting .wait() ensures the process
+// does not exit before the token is actually set.
+async function setTokenAndWait(contract, provider, signer) {
+    console.log('Setting token', token_address);
+    const nonce = await provider.getTransactionCount(signer.address);
+    const feeOverrides = await waitForGas(provider);
+    const stx = await contract.setToken(token_address, { nonce, ...feeOverrides });
+    console.log('setToken tx', stx.hash);
+    const rcpt = await stx.wait();
+    console.log('setToken mined in block', rcpt.blockNumber);
 }
 
 function deployArbitrator() {
