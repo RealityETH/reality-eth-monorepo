@@ -821,8 +821,16 @@ window.RealityAsk.mount = async function () {
       }
       const openingTs = opening
         ? Math.floor(new Date(opening + 'T00:00:00Z').getTime() / 1000) : 0;
-      const rewardWei  = ethers.parseEther(rewardEth);
-      const minBondWei = ethers.parseEther(minBondEth);
+      // Reward and min-bond are denominated in the contract's token. For an ERC20
+      // contract that means the token's own decimals (e.g. 6 for USDC), not 18 —
+      // using parseEther (18) here would over-scale a 6-decimal token by 10^12,
+      // so a "5" reward would ask for 5e18 base units (~5 trillion USDC). Native
+      // tokens are always 18, which keeps the previous behaviour unchanged.
+      const amountDecimals = isERC20Contract
+        ? (window.RealityWebsiteData?.tokens?.[rcToken]?.decimals ?? 18)
+        : 18;
+      const rewardWei  = ethers.parseUnits(rewardEth, amountDecimals);
+      const minBondWei = ethers.parseUnits(minBondEth, amountDecimals);
 
       let arbAddr, feeWei = 0n;
       const arbVal = arbSelect.value;

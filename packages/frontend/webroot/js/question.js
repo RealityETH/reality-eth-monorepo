@@ -1260,7 +1260,7 @@ function hasContractFeature(feature) {
   return window.RealityContracts?.versionHasFeature(num, feature) ?? false;
 }
 let metaToken        = chainToken(CHAIN_ID); // Bond/reward token symbol
-let metaDecimals     = 18;                             // Token decimal places (18 for all native tokens)
+let metaDecimals     = contractMeta(CONTRACT)?.tokenDecimals ?? 18; // Token decimals from static config (e.g. 6 for USDC); 18 for native tokens.
 let metaTokenAddress = null; // ERC20 token address, or null for native-token contracts
 
 // Kick off immediately so it loads in parallel with Ponder
@@ -1286,12 +1286,8 @@ const contractsMetaPromise = (async () => {
           metaTokenAddress = info.token_address || null;
           if (metaTokenAddress) {
             metaToken = tokenSym;
-            if (readProvider) {
-              const dec = await new ethers.Contract(
-                metaTokenAddress, ERC20_TOKEN_ABI, readProvider
-              ).decimals().catch(() => 18);
-              metaDecimals = Number(dec);
-            }
+            // Token decimals come from the static config (seeded into metaDecimals
+            // at declaration from contractMeta().tokenDecimals); no on-chain read.
           }
         }
       }

@@ -1,11 +1,17 @@
 import { ethers } from 'ethers';
 import { createRequire } from 'module';
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
 import { ANVIL_URL, TEST_ACCOUNT, FORK_BLOCK } from './anvil.js';
 
 const require = createRequire(import.meta.url);
 
 const REALITY_ETH_ABI    = require('../../../contracts/abi/solc-0.8.6/RealityETH-3.0.abi.json');
 const REALITY_ETH_V21_ABI = require('../../../contracts/abi/solc-0.8.6/RealityETH-2.1.abi.json');
+const REALITY_ETH_ERC20_32_ABI = require('../../../contracts/abi/solc-0.8.6/RealityETH_ERC20-3.2.abi.json');
+const REALITY_ETH_ERC20_32_BIN = readFileSync(
+  fileURLToPath(new URL('../../../contracts/bytecode/RealityETH_ERC20-3.2.bin', import.meta.url)), 'utf8'
+).trim();
 
 export const CONTRACTS = {
   realityEth21: '0x79e32aE03fb27B07C89c0c568F80287C01ca2E57',
@@ -57,6 +63,34 @@ export async function createFixtures() {
     provider,
     timeout,
   };
+}
+
+// Deploys a RealityETH_ERC20 v3.2 instance on the fork for exercising the ask flow
+// against an ERC20 contract whose token uses 6 decimals (like USDC on Base).
+// The token is a trivial mock planted via anvil_setCode that returns bytes32(0) for
+// every call — enough for the ask flow's allowance() read (→ 0) and for an approve
+// tx to mine. The frontend reads the token's *decimals* from website-data (the test
+// injects 6), not on-chain, so the mock need not implement decimals(). A min-bond
+// question with tokens=0 never calls transferFrom (see _deductTokensOrRevert), so no
+// token balance is needed.
+export async function createErc20AskFixtures() {
+  const provider = new ethers.JsonRpcProvider(ANVIL_URL);
+  const wallet = new ethers.NonceManager(new ethers.Wallet(TEST_ACCOUNT.privateKey, provider));
+
+  const tokenAddress = '0x000000000000000000000000000000000000d0c6';
+  // Runtime 0x60206000f3 = PUSH1 0x20, PUSH1 0x00, RETURN → returns 32 zero bytes.
+  await provider.send('anvil_setCode', [tokenAddress, '0x60206000f3']);
+
+  const bin = REALITY_ETH_ERC20_32_BIN.startsWith('0x') ? REALITY_ETH_ERC20_32_BIN : '0x' + REALITY_ETH_ERC20_32_BIN;
+  const factory = new ethers.ContractFactory(REALITY_ETH_ERC20_32_ABI, bin, wallet);
+  const inst = await factory.deploy();
+  await inst.waitForDeployment();
+  const address = await inst.getAddress();
+
+  const setTx = await inst.setToken(tokenAddress);
+  await setTx.wait();
+
+  return { address, tokenAddress };
 }
 
 // Compute reality.eth v3.0 question ID deterministically (matches contract logic).
