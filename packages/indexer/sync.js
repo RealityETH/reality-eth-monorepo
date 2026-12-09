@@ -3,7 +3,7 @@
 // updates reality.question / response / template / claim tables.
 import { decodeEventLog, keccak256, encodePacked } from 'viem';
 import pg from 'pg';
-import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'fs';
+import { readFileSync, writeFileSync, unlinkSync, existsSync, renameSync } from 'fs';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
@@ -1013,6 +1013,62 @@ async function syncChain(pool, chain) {
   }
 }
 
+// One-shot rewind hook. If rewind.json exists it maps chain_id -> block; for each entry
+// we lower that chain's sync_state.last_block so the next sync re-scans from there. This
+// lets us pick up events the indexer scanned past before a contract was added to the
+// config (e.g. a new token instance's constructor-time templates). It only ever moves
+// last_block *backwards* (an entry >= the current value is a no-op), and after applying
+// it renames the file to rewind.applied.json so a restart never re-rewinds. Absent file
+// => no-op, identical to previous behaviour. Runs at startup before the sync loop, when
+// this process is the only writer of sync_state, so there is no race.
+const REWIND_PATH = join(__dir, 'rewind.json');
+
+async function applyRewinds(pool) {
+  let spec;
+  try {
+    spec = JSON.parse(readFileSync(REWIND_PATH, 'utf8'));
+  } catch (e) {
+    if (e.code === 'ENOENT') return;              // normal case: nothing requested
+    // Present but unreadable/invalid: leave it in place so it can be fixed, don't guess.
+    console.error('[rewind] rewind.json present but could not be parsed, skipping:', e.message);
+    return;
+  }
+
+  for (const [id, block] of Object.entries(spec)) {
+    const chainId = Number(id);
+    const target  = Number(block);
+    if (!Number.isInteger(chainId) || !Number.isInteger(target) || target < 0) {
+      console.error(`[rewind] skipping invalid entry ${JSON.stringify(id)}: ${JSON.stringify(block)}`);
+      continue;
+    }
+    const row = await pool.query(
+      `SELECT last_block FROM reality.sync_state WHERE chain_id = $1`, [chainId]
+    );
+    if (row.rows.length === 0) {
+      console.log(`[rewind] chain ${chainId}: no sync_state row yet, nothing to rewind`);
+      continue;
+    }
+    const current = Number(row.rows[0].last_block);
+    if (target >= current) {
+      console.log(`[rewind] chain ${chainId}: target ${target} >= current ${current}, no-op`);
+      continue;
+    }
+    await pool.query(
+      `UPDATE reality.sync_state SET last_block = $2 WHERE chain_id = $1`, [chainId, target]
+    );
+    console.log(`[rewind] chain ${chainId}: last_block ${current} -> ${target}`);
+  }
+
+  // Consume the request so a later restart doesn't rewind again.
+  const applied = join(__dir, 'rewind.applied.json');
+  try {
+    renameSync(REWIND_PATH, applied);
+    console.log(`[rewind] applied; moved rewind.json -> rewind.applied.json`);
+  } catch (e) {
+    console.error('[rewind] could not rename rewind.json (rewind still applied):', e.message);
+  }
+}
+
 async function main() {
   const argv     = process.argv.slice(2);
   const refresh  = argv.includes('--refresh');
@@ -1066,6 +1122,10 @@ async function main() {
   console.log('Starting indexer. Poll interval:', POLL_MS, 'ms');
   console.log('Active chains:', Object.values(ACTIVE_CHAINS).map(c => c.name).join(', '));
 
+  // Apply any one-shot rewind request before syncing (addresses are already loaded,
+  // so a rewound range is re-scanned with the current watch set).
+  await applyRewinds(pool);
+
   // One-time startup pass: bulk-confirm old blocks without RPC. Catches rows that
   // predate the confirmed flag and blocks from a long gap where the indexer was stopped.
   for (const chain of Object.values(ACTIVE_CHAINS)) {
@@ -1110,4 +1170,4 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch(e => { console.error('Fatal:', e); process.exit(1); });
 }
 
-export { onLogNewAnswer, recomputeQuestionState, performReorgRollback, ReorgDetected, confirmBlocks, bulkConfirmOldBlocks, ACTIVE_CHAINS };
+export { onLogNewAnswer, recomputeQuestionState, performReorgRollback, ReorgDetected, confirmBlocks, bulkConfirmOldBlocks, ACTIVE_CHAINS, applyRewinds };

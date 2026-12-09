@@ -12,3 +12,6 @@ known-event-blocks.runtime.json
 known-event-blocks-meta.runtime.json
 sync.log
 .env.local.swp
+# One-shot rewind request + its consumed marker (operational, not source)
+rewind.json
+rewind.applied.json
