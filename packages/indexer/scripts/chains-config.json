@@ -282,6 +282,11 @@
         "address": "0x4ae490264e52d418b4eff916f3cbb161d565fe74",
         "startBlock": 11684662,
         "name": "ERC20-SAFE-v3.0"
+      },
+      {
+        "address": "0x902d778f4f7f075a2980ec17e40d840e7d700a1a",
+        "startBlock": 12300440,
+        "name": "ERC20-USDC-v3.2"
       }
     ]
   }

@@ -199,6 +199,7 @@ export default createConfig({
         sepolia: { address: [
           "0x8A5f1C6361E280348a59daC10160A88428FFBd51",
           "0x4Ae490264e52d418b4eFF916F3cbB161d565fE74",
+          "0x902D778f4f7F075A2980EC17E40d840e7D700a1A",
         ], startBlock: 8526475 },
       },
     }}),

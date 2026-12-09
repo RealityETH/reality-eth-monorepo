@@ -257,6 +257,9 @@
         },
         "SAFE": {
           "RealityETH_ERC20-3.0": "0x4Ae490264e52d418b4eFF916F3cbB161d565fE74"
+        },
+        "USDC": {
+          "RealityETH_ERC20-3.2": "0x902D778f4f7F075A2980EC17E40d840e7D700a1A"
         }
       }
     }
