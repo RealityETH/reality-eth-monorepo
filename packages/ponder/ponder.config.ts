@@ -169,6 +169,13 @@ export default createConfig({
       },
     }}),
 
+    ...(has(8453) && { RealityETH_ERC20_base: {
+      abi,
+      chain: {
+        base: { address: "0xFA4fCBb87e21Ab77CcdfA4D513247DEA2be95321", startBlock: 68001879 },
+      },
+    }}),
+
     ...(has(56) && { RealityETH_ERC20_bsc: {
       abi,
       chain: {

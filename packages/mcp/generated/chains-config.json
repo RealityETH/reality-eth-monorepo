@@ -189,6 +189,9 @@
         "ETH": {
           "RealityETH-3.0": "0x2F39f464d16402Ca3D8527dA89617b73DE2F60e8",
           "RealityETH-3.2": "0x79809e21450160208f56bBB74491D92f0cb63465"
+        },
+        "USDC": {
+          "RealityETH_ERC20-3.2": "0xFA4fCBb87e21Ab77CcdfA4D513247DEA2be95321"
         }
       }
     },

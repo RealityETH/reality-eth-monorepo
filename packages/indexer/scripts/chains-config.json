@@ -205,6 +205,11 @@
         "address": "0x79809e21450160208f56bbb74491d92f0cb63465",
         "startBlock": 52836532,
         "name": "v3.2"
+      },
+      {
+        "address": "0xfa4fcbb87e21ab77ccdfa4d513247dea2be95321",
+        "startBlock": 68001879,
+        "name": "ERC20-USDC-v3.2"
       }
     ]
   },
