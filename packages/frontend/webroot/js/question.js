@@ -610,8 +610,17 @@ async function ensureCorrectChain() {
 // tx.wait() via the WC relay with a 2-minute timeout so the user is never
 // permanently stuck.
 async function waitForTx(tx, chainId = CHAIN_ID) {
-  // chainId defaults to the question's chain; cross-chain txs (e.g. Kleros arbitration
-  // paid on a foreign chain) must pass their own chain so we poll the right RPC.
+  // The direct public-RPC poll below only exists to dodge the WalletConnect relay, which
+  // can drop the inbound receipt message after the wallet approves. For an injected wallet
+  // (MetaMask/Rabby) there is no relay, and its own backend (e.g. Infura) is reliable — so
+  // wait via the wallet's provider (tx.wait) instead of hammering a flaky public RPC with
+  // receipt polling after every write. A 2-minute timeout guards against a stuck wait.
+  if (!window.RealityWallet?.isWalletConnect?.()) {
+    return Promise.race([tx.wait(), new Promise(r => setTimeout(() => r(null), 120000))]);
+  }
+  // WalletConnect: poll a direct RPC for the receipt. chainId defaults to the question's
+  // chain; cross-chain txs (e.g. Kleros arbitration paid on a foreign chain) must pass their
+  // own chain so we poll the right RPC.
   const rpcUrl = window.RealitySettings?.getEffectiveRpcUrl(chainId) || chainRpcUrl(chainId);
   if (rpcUrl) {
     return new ethers.JsonRpcProvider(rpcUrl).waitForTransaction(tx.hash);

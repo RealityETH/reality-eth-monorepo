@@ -382,11 +382,21 @@
     }
   }
 
+  // True when the active provider is a WalletConnect v2 session rather than an
+  // injected wallet (MetaMask/Rabby). WC's EthereumProvider carries a `.session`
+  // object and a `.disconnect()` method; injected providers have neither. wallet.js
+  // swaps window.ethereum to whichever provider is live, so this reflects what is
+  // connected right now. Single source of truth for the WC-vs-injected distinction.
+  function isWalletConnect() {
+    const eth = window.ethereum;
+    return !!(eth && typeof eth.disconnect === 'function' && eth.session);
+  }
+
   // Clear local state and session.
   function disconnectWallet(onChange) {
     const eth = window.ethereum;
     // Tell a live WC provider to end its session.
-    const isWcProvider = eth && typeof eth.disconnect === 'function' && eth.session;
+    const isWcProvider = isWalletConnect();
     if (isWcProvider) eth.disconnect().catch(() => {});
     // Always tear down WC state, not only when a live WC provider is present. In a stranded
     // state (injected wallet hidden in _savedInjected, window.ethereum undefined) the old
@@ -404,5 +414,5 @@
     onChange(null);
   }
 
-  window.RealityWallet = { initWallet, connectWallet, disconnectWallet, shortAddr };
+  window.RealityWallet = { initWallet, connectWallet, disconnectWallet, shortAddr, isWalletConnect };
 })();
