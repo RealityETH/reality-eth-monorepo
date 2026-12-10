@@ -622,7 +622,10 @@ window.RealityTemplate.mount = async function (routeId) {
     }
     if (/^\d+$/.test(id)) return { mode: 'byId', templateId: parseInt(id) };
     const m = id.match(/^(\d+)-(0x[a-fA-F0-9]+)-(\d+)$/);
-    if (m) return { mode: 'direct', ponderId: id };
+    // Normalize the contract portion to lowercase here at the parse site: the indexer's
+    // template id is stored lowercase and the GraphQL lookup is case-sensitive, so a
+    // checksummed address in an external/bookmarked URL would otherwise miss the index.
+    if (m) return { mode: 'direct', ponderId: `${m[1]}-${m[2].toLowerCase()}-${m[3]}` };
     return null;
   }
 

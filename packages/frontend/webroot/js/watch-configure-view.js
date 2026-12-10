@@ -11,7 +11,10 @@ window.RealityWatchConfigure.mount = async function (rawParams) {
   const editId         = rawParams?.id         ? Number(rawParams.id)                : null;
   const initChainId    = rawParams?.chainId     ? Number(rawParams.chainId)           : null;
   const initTplId      = rawParams?.templateId  || null;
-  const initQuestionId = rawParams?.questionId  || null;
+  // Lowercase at the parse site: this is a full `contract-questionId` indexer id used
+  // directly in a case-sensitive GraphQL lookup, so a checksummed contract in the URL
+  // param would otherwise miss the (lowercase-stored) index.
+  const initQuestionId = rawParams?.questionId?.toLowerCase() || null;
   const initContract   = rawParams?.contract?.toLowerCase() || null;
 
   // ── State ──────────────────────────────────────────────────────────────────

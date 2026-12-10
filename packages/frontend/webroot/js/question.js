@@ -94,8 +94,12 @@ let CONTRACT, QUESTION_ID, CHAIN_ID;
 let _autoStarFn = null; // set in main() once question data is loaded
 const hashMatch = location.hash.match(/\/network\/(\d+)\/question\/(0x[0-9a-fA-F]+)-(0x[0-9a-fA-F]+)/);
 CHAIN_ID    = hashMatch ? parseInt(hashMatch[1], 10) : 100;
-CONTRACT    = hashMatch?.[2];
-QUESTION_ID = hashMatch?.[3];
+// Normalize to lowercase once, here at the parse site: the indexer stores contract and
+// question ids lowercase and its GraphQL id lookups are case-sensitive, so a checksummed
+// address in an external/bookmarked URL would otherwise miss the index. Downstream code
+// can then rely on CONTRACT/QUESTION_ID being lowercase without re-normalizing per use.
+CONTRACT    = hashMatch?.[2]?.toLowerCase();
+QUESTION_ID = hashMatch?.[3]?.toLowerCase();
 const qPage = document.getElementById('question-page');
 if (!CONTRACT || !QUESTION_ID || !qPage) return;
 
