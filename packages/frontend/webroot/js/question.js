@@ -2851,6 +2851,7 @@ async function main(hintAddr) {
 
   // 1. Wallet setup — check chain ID so reads always go to the right chain
   let walletAddr = null;
+  let walletChainId = null;
   if (window.ethereum) {
     try {
       const [accounts, chainHex] = await Promise.all([
@@ -2858,7 +2859,7 @@ async function main(hintAddr) {
         window.ethereum.request({ method: 'eth_chainId' }),
       ]);
       walletAddr = (accounts && accounts[0]) || null;
-      const walletChainId = parseInt(chainHex, 16);
+      walletChainId = parseInt(chainHex, 16);
       const _wp = new ethers.BrowserProvider(window.ethereum);
       // Use wallet for reads when on the right chain and user hasn't disabled it
       if (walletChainId === CHAIN_ID && (window.RealitySettings?.getUseBrowserRpc() ?? true)) {
@@ -2889,6 +2890,15 @@ async function main(hintAddr) {
   if (!reality && readProvider) {
     reality = new ethers.Contract(CONTRACT, REALITY_ABI, readProvider);
   }
+
+  // Diagnostic: which provider the question's own-chain reads use. Both eth_call state
+  // reads and eth_getLogs event scans go through this provider (the `reality` contract).
+  // The public RPC is only a fallback (when the wallet can't be used) plus a couple of
+  // side reads — arbitrator metadata and cross-chain foreign-proxy logs — so log it too.
+  const _readVia = !reality
+    ? 'NONE (no wallet on this chain and no public RPC configured)'
+    : (reality.runner === readProvider ? `public RPC (${publicRpcUrl})` : 'browser wallet');
+  console.log(`[reality.eth] read provider: ${_readVia} — used for state reads AND log scans; walletChainId=${walletChainId ?? 'n/a'} questionChain=${CHAIN_ID} useBrowserRpc=${window.RealitySettings?.getUseBrowserRpc() ?? true}. Public RPC for this chain (fallback + arbitrator metadata): ${publicRpcUrl}`);
 
   // 2. Load question data — Ponder first (production), RPC fallback (test env)
   let data;
