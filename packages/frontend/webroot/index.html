@@ -68,7 +68,7 @@
 
   // Script lists: route-specific scripts are preloaded & executed first;
   // background scripts are loaded after boot for subsequent navigation.
-  var V = '?v=169';
+  var V = '?v=170';
   var all = [M, DP,
     'js/question.js'+V, 'js/account.js'+V, 'js/notifications-view.js'+V,
     'js/watches-view.js'+V, 'js/watch-configure-view.js'+V, 'js/contract-view.js'+V,
@@ -1633,7 +1633,7 @@
   }
   .help-icon:hover .help-tooltip, .help-icon:focus .help-tooltip { display: block; }
 </style>
-<script defer src="js/vendor/website-data.js?v=19"></script>
+<script defer src="js/vendor/website-data.js?v=20"></script>
 <script defer src="js/vendor/website-templates.js?v=1"></script>
 <script defer src="js/chains.js?v=3"></script>
 <script defer src="js/vendor/reality-eth-lib.js?v=10"></script>
@@ -3447,7 +3447,7 @@ header {
   async function loadViewScripts(srcs) {
     for (const src of srcs) await loadScript(src);
   }
-  const V = '?v=169';
+  const V = '?v=170';
   const VIEW_SCRIPTS = {
     question:          [_CDN_MARKED, _CDN_PURIFY, 'js/question.js'+V],
     account:           ['js/account.js'+V],
@@ -3485,6 +3485,12 @@ header {
   let statusFilters = new Set(); // empty = show all
   let sortOpt = 'recent';
   let chainFilters = new Set(); // empty = all chains
+  let syncFilterButtons = () => {}; // set by initControls
+  // Testnet questions are left out of "All" unless the Testnets toggle is on.
+  const HIDE_TESTNETS_KEY = 'reality-hide-testnets';
+  let hideTestnets = (() => { try { return localStorage.getItem(HIDE_TESTNETS_KEY) !== '0'; } catch { return true; } })();
+  const testnetChainIds = () => Object.entries(window.RealityWebsiteData?.chains || {})
+    .filter(([, c]) => c.testnet).map(([id]) => parseInt(id, 10));
   let categoryFilter = null;    // null = all categories
   let templateFilter = null;    // raw templateId number, or null
   let searchQuery = '';
@@ -3598,6 +3604,8 @@ header {
       whereParts.push(`chainId: ${c}`);
     } else if (chainFilters.size > 1) {
       whereParts.push(`chainId_in: [${[...chainFilters].join(', ')}]`);
+    } else if (hideTestnets && testnetChainIds().length) {
+      whereParts.push(`chainId_not_in: [${testnetChainIds().join(', ')}]`);
     }
     if (templateFilter !== null) {
       whereParts.push(`templateId: "${templateFilter}"`);
@@ -4199,11 +4207,11 @@ header {
     }
     const indexedChains = Object.entries(window.RealityWebsiteData?.chains || {})
       .filter(([, c]) => c.realityETHIndexerSupport && !c.deprecated)
-      .map(([id, c]) => ({ id: parseInt(id, 10), label: _shortChainName(c.chainName) }))
+      .map(([id, c]) => ({ id: parseInt(id, 10), label: _shortChainName(c.chainName), testnet: !!c.testnet }))
       .sort((a, b) => a.id - b.id);
     chainBar.innerHTML = '<button class="filter-btn active" data-chain="all">All</button>' +
       indexedChains.map(c =>
-        `<button class="filter-btn" data-chain="${c.id}">${c.label}</button>`
+        `<button class="filter-btn" data-chain="${c.id}"${c.testnet ? ' data-testnet' : ''}>${c.label}</button>`
       ).join('');
 
     // Status + type filter buttons
@@ -4255,7 +4263,7 @@ header {
       });
     });
 
-    function syncFilterButtons() {
+    syncFilterButtons = () => {
       document.querySelector('.filter-btn[data-filter="all"]')
         .classList.toggle('active', statusFilters.size === 0);
       document.querySelectorAll('.filter-btn[data-filter]:not([data-filter="all"])').forEach(b => {
@@ -4264,11 +4272,29 @@ header {
       document.querySelectorAll('.filter-btn[data-chain]').forEach(b => {
         if (b.dataset.chain === 'all') b.classList.toggle('active', chainFilters.size === 0);
         else b.classList.toggle('active', chainFilters.has(parseInt(b.dataset.chain)));
+        if (b.dataset.testnet !== undefined) b.style.display = hideTestnets && !chainFilters.has(parseInt(b.dataset.chain)) ? 'none' : '';
       });
+      testnetsBtn.classList.toggle('active', !hideTestnets);
       document.querySelectorAll('.filter-btn[data-cat]').forEach(b => {
         b.classList.toggle('active', b.dataset.cat === (categoryFilter || ''));
       });
-    }
+    };
+
+
+    // Added after the filter buttons are wired, so their shared click handler skips it.
+    const testnetsBtn = document.createElement('button');
+    testnetsBtn.className = 'filter-btn filter-btn-testnets';
+    testnetsBtn.textContent = 'Testnets';
+    testnetsBtn.title = 'Show questions on testnets';
+    testnetsBtn.addEventListener('click', () => {
+      hideTestnets = !hideTestnets;
+      try { localStorage.setItem(HIDE_TESTNETS_KEY, hideTestnets ? '1' : '0'); } catch {}
+      if (hideTestnets) testnetChainIds().forEach(id => chainFilters.delete(id));
+      syncFilterButtons();
+      fetchQuestions(true);
+    });
+    if (testnetChainIds().length) chainBar.appendChild(testnetsBtn);
+    syncFilterButtons();
 
     // Sort
     const sortEl = document.getElementById('sort-select');
@@ -4780,6 +4806,7 @@ header {
 
     loadTokenMeta().then(() => {
       parseHashRoute();
+      syncFilterButtons();
       if (!isQuestionHash(window.location.hash) && !isAccountHash(window.location.hash) && !isNotificationsHash(window.location.hash) && !isWatchesHash(window.location.hash) && !isWatchConfigureHash(window.location.hash) && !isContractHash(window.location.hash) && !isGuideHash(window.location.hash) && !isAskHash(window.location.hash) && !isTemplatesHash(window.location.hash) && !isTemplateHash(window.location.hash) && !isRpcBrowseHash(window.location.hash)) {
         showSkeleton();
       }

@@ -50,6 +50,7 @@
         "network_name": "ropsten",
         "rpcUrls": [],
         "hostedRPC": "https://ropsten.infura.io/tSrhlXUe1sNEO5ZWhpUK",
+        "testnet": true,
         "graphURL": "https://api.thegraph.com/subgraphs/name/realityeth/realityeth-ropsten",
         "deprecated": true,
         "blockExplorerUrls": [
@@ -66,6 +67,7 @@
         },
         "network_name": "rinkeby",
         "rpcUrls": [],
+        "testnet": true,
         "graphURL": "https://api.thegraph.com/subgraphs/name/realityeth/realityeth-rinkeby",
         "blockExplorerUrls": [
             "https://rinkeby.etherscan.io"
@@ -88,6 +90,7 @@
             "wss://goerli.gateway.tenderly.co"
         ],
         "hostedRPC": "https://rpc.goerli.mudit.blog/",
+        "testnet": true,
         "graphURL": "https://gateway.testnet.thegraph.com/api/73380b22a17017c081123ec9c0e34677/subgraphs/id/AWx6jkeKZ3xKRzkrzgfCAMPT7d6Jc3AMcqB8koN3QEqE",
         "blockExplorerUrls": [
             "https://goerli.etherscan.io",
@@ -179,6 +182,7 @@
             "https://mycrypto.testnet.rsk.co"
         ],
         "hostedRPC": "https://public-node.testnet.rsk.co",
+        "testnet": true,
         "blocksPerDay": 2880,
         "blockExplorerUrls": [
             "https://explorer.testnet.rsk.co",
@@ -255,6 +259,7 @@
             "https://kovan.optimism.io/"
         ],
         "hostedRPC": "https://kovan.optimism.io",
+        "testnet": true,
         "blockExplorerUrls": [
             "https://kovan-optimistic.etherscan.io"
         ]
@@ -274,6 +279,7 @@
             "ws://sokol.poa.network:8546"
         ],
         "hostedRPC": "https://sokol.poa.network",
+        "testnet": true,
         "graphURL": "https://api.thegraph.com/subgraphs/name/realityeth/realityeth-sokol",
         "display_name": "Sokol",
         "blockExplorerUrls": [
@@ -300,6 +306,7 @@
             "wss://bsc-testnet-rpc.publicnode.com"
         ],
         "hostedRPC": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+        "testnet": true,
         "graphURL": "https://api.thegraph.com/subgraphs/name/realityeth/realityeth-chapel",
         "display_name": "BNB Testnet",
         "blockExplorerUrls": [
@@ -431,6 +438,7 @@
             "https://zksync2-testnet.zksync.dev"
         ],
         "hostedRPC": "https://zksync2-testnet.zksync.dev",
+        "testnet": true,
         "graphURL": "https://api.thegraph.com/subgraphs/name/realityeth/realityeth-zksync-goerli-2",
         "display_name": "zkSync Goerli",
         "blockExplorerUrls": [
@@ -453,6 +461,7 @@
             "wss://zksync-sepolia.drpc.org"
         ],
         "hostedRPC": "https://sepolia.era.zksync.dev",
+        "testnet": true,
         "display_name": "zkSync Sepolia",
         "blockExplorerUrls": [
             "https://sepolia.explorer.zksync.io"
@@ -552,6 +561,7 @@
             "wss://unichain-sepolia-rpc.publicnode.com"
         ],
         "hostedRPC": "https://sepolia.unichain.org",
+        "testnet": true,
         "display_name": "Unichain Sepolia",
         "blockExplorerUrls": [
             "https://unichain-sepolia.blockscout.com",
@@ -607,6 +617,7 @@
             "wss://gnosis-chiado.drpc.org"
         ],
         "hostedRPC": "https://rpc.chiadochain.net",
+        "testnet": true,
         "display_name": "Chiado",
         "blockExplorerUrls": [
             "https://blockscout.chiadochain.net",
@@ -632,6 +643,7 @@
             "https://rpc-holesky.rockx.com"
         ],
         "hostedRPC": "https://ethereum-holesky.publicnode.com",
+        "testnet": true,
         "deprecated": true,
         "blockExplorerUrls": [
             "https://holesky.beaconcha.in",
@@ -726,6 +738,7 @@
             "wss://polygon-mumbai.gateway.tenderly.co"
         ],
         "hostedRPC": "https://rpc.ankr.com/polygon_mumbai",
+        "testnet": true,
         "graphURL": "https://api.thegraph.com/subgraphs/name/realityeth/realityeth-mumbai",
         "blockExplorerUrls": [
             "https://mumbai.polygonscan.com"
@@ -746,6 +759,7 @@
             "wss://base-sepolia-rpc.publicnode.com"
         ],
         "hostedRPC": "https://sepolia.base.org",
+        "testnet": true,
         "display_name": "Base Sepolia",
         "blockExplorerUrls": [
             "https://sepolia.basescan.org",
@@ -765,6 +779,7 @@
             "https://rinkeby.arbitrum.io/rpc"
         ],
         "hostedRPC": "https://rinkeby.arbitrum.io/rpc",
+        "testnet": true,
         "display_name": "Arb. Rinkeby",
         "blockExplorerUrls": [
             "https://testnet.arbiscan.io",
@@ -786,6 +801,7 @@
             "wss://arbitrum-goerli.publicnode.com"
         ],
         "hostedRPC": "https://goerli-rollup.arbitrum.io/rpc",
+        "testnet": true,
         "display_name": "Arb. Goerli",
         "blockExplorerUrls": [
             "https://goerli.arbiscan.io"
@@ -806,6 +822,7 @@
             "wss://arbitrum-sepolia-rpc.publicnode.com"
         ],
         "hostedRPC": "https://sepolia-rollup.arbitrum.io/rpc",
+        "testnet": true,
         "display_name": "Arb. Sepolia",
         "blockExplorerUrls": [
             "https://sepolia.arbiscan.io",
@@ -825,6 +842,7 @@
             "https://alpha-rpc.scroll.io/l2"
         ],
         "hostedRPC": "https://alpha-rpc.scroll.io/l2",
+        "testnet": true,
         "display_name": "Scroll Alpha",
         "blockExplorerUrls": [
             "https://alpha-blockscout.scroll.io"
@@ -843,6 +861,7 @@
             "https://rpc.kintsugi.themerge.dev"
         ],
         "hostedRPC": "https://rpc.kintsugi.themerge.dev",
+        "testnet": true,
         "deprecated": true,
         "blockExplorerUrls": [
             "https://explorer.kintsugi.themerge.dev"
@@ -870,6 +889,7 @@
             "https://eth-sepolia.g.alchemy.com/v2/WddzdzI2o9S3COdT73d5w6AIogbKq4X-"
         ],
         "hostedRPC": "https://rpc.sepolia.org",
+        "testnet": true,
         "atprotoBot": "did:plc:u4d5v5zsl5jb2y33vtfhyjo5",
         "graphURL": "https://gateway.thegraph.com/api/73380b22a17017c081123ec9c0e34677/subgraphs/id/F3XjWNiNFUTbZhNQjXuhP7oDug2NaPwMPZ5XCRx46h5U",
         "display_name": "Sepolia",
@@ -896,6 +916,7 @@
             "wss://optimism-sepolia.drpc.org"
         ],
         "hostedRPC": "https://sepolia.optimism.io",
+        "testnet": true,
         "display_name": "OP Sepolia",
         "blockExplorerUrls": [
             "https://sepolia-optimism.etherscan.io",
@@ -915,6 +936,7 @@
             "https://testnet.rpc.backstop.technology"
         ],
         "hostedRPC": "https://testnet.rpc.backstop.technology",
+        "testnet": true,
         "graphURL": "https://testnet.graph.backstop.technology/subgraphs/name/realityeth-backstop",
         "blockExplorerUrls": [
             "https://testnet.explorer.backstop.technology/"
