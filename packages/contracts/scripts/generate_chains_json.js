@@ -57,6 +57,10 @@ for (var ci = 0; ci< chain_id_list.length; ci++) {
         chainparams['hostedRPC'] = our_data['hostedRPC'];
     }
 
+    if (our_data['testnet']) {
+        chainparams['testnet'] = true;
+    }
+
     if (our_data['iconURL']) {
         chainparams['iconUrls'] = [our_data['iconURL']];
     } 

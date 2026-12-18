@@ -15,17 +15,20 @@
         "explorerURL": "https://ropsten.etherscan.io",
         "graphURL": "https://api.thegraph.com/subgraphs/name/realityeth/realityeth-ropsten",
         "network_name": "ropsten",
-        "deprecated": true
+        "deprecated": true,
+        "testnet": true
     },
     "4": {
         "explorerURL": "https://rinkeby.etherscan.io",
         "graphURL": "https://api.thegraph.com/subgraphs/name/realityeth/realityeth-rinkeby",
-        "network_name": "rinkeby"
+        "network_name": "rinkeby",
+        "testnet": true
     },
     "5": {
         "explorerURL": "https://goerli.etherscan.io",
         "graphURL": "https://gateway.testnet.thegraph.com/api/73380b22a17017c081123ec9c0e34677/subgraphs/id/AWx6jkeKZ3xKRzkrzgfCAMPT7d6Jc3AMcqB8koN3QEqE",
-        "network_name": "goerli"
+        "network_name": "goerli",
+        "testnet": true
     },
     "8": {
         "hostedRPC": "https://rpc.octano.dev",
@@ -60,7 +63,8 @@
         "explorerURL": "https://rootstock-testnet.blockscout.com",
         "explorer_api_url": "https://rootstock-testnet.blockscout.com/api",
         "network_name": "rootstock-testnet",
-        "blocksPerDay": 2880
+        "blocksPerDay": 2880,
+        "testnet": true
     },
     "40": {
         "display_name": "Telos",
@@ -82,19 +86,22 @@
     "69": {
         "hostedRPC": "https://kovan.optimism.io",
         "explorerURL": "https://kovan-optimistic.etherscan.io",
-        "network_name": "kovan"
+        "network_name": "kovan",
+        "testnet": true
     },
     "77": {
         "display_name": "Sokol",
         "explorerURL": "https://blockscout.com/poa/sokol",
         "graphURL": "https://api.thegraph.com/subgraphs/name/realityeth/realityeth-sokol",
-        "network_name": "poa-sokol"
+        "network_name": "poa-sokol",
+        "testnet": true
     },
     "97": {
         "display_name": "BNB Testnet",
         "explorerURL": "https://testnet.bscscan.com",
         "graphURL": "https://api.thegraph.com/subgraphs/name/realityeth/realityeth-chapel",
-        "network_name": "chapel"
+        "network_name": "chapel",
+        "testnet": true
     },
     "100": {
         "explorerURL": "https://gnosisscan.io",
@@ -133,11 +140,13 @@
         "hostedRPC": "https://zksync2-testnet.zksync.dev",
         "graphURL": "https://api.thegraph.com/subgraphs/name/realityeth/realityeth-zksync-goerli-2",
         "explorerURL": "https://zksync2-testnet.zkscan.io",
-        "network_name": "zkSync2-testnet"
+        "network_name": "zkSync2-testnet",
+        "testnet": true
     },
     "300": {
         "display_name": "zkSync Sepolia",
-        "network_name": "zksync-sepolia"
+        "network_name": "zksync-sepolia",
+        "testnet": true
     },
     "324": {
         "display_name": "zkSync",
@@ -164,7 +173,8 @@
         "display_name": "Unichain Sepolia",
         "hostedRPC": "https://sepolia.unichain.org",
         "explorerURL": "https://unichain-sepolia.blockscout.com/",
-        "network_name": "unichain-sepolia"
+        "network_name": "unichain-sepolia",
+        "testnet": true
     },
     "8453": {
         "hostedRPC": "https://mainnet.base.org",
@@ -182,13 +192,15 @@
         "display_name": "Chiado",
         "hostedRPC": "https://rpc.chiadochain.net",
         "explorerURL": "https://gnosis-chiado.blockscout.com/",
-        "network_name": "chiado"
+        "network_name": "chiado",
+        "testnet": true
     },
     "17000": {
         "hostedRPC": "https://ethereum-holesky.publicnode.com",
         "explorerURL": "https://holesky.etherscan.io/",
         "network_name": "holesky",
-        "deprecated": true
+        "deprecated": true,
+        "testnet": true
     },
     "42161": {
         "display_name": "Arbitrum",
@@ -222,32 +234,39 @@
         "hostedRPC": "https://rpc.ankr.com/polygon_mumbai",
         "graphURL": "https://api.thegraph.com/subgraphs/name/realityeth/realityeth-mumbai",
         "explorerURL": "https://mumbai.polygonscan.com",
-        "network_name": "mumbai"
+        "network_name": "mumbai",
+        "testnet": true
     },
     "84532": {
         "display_name": "Base Sepolia",
-        "network_name": "base-sepolia"
+        "network_name": "base-sepolia",
+        "testnet": true
     },
     "421611": {
         "display_name": "Arb. Rinkeby",
-        "network_name": "arbitrum-rinkeby"
+        "network_name": "arbitrum-rinkeby",
+        "testnet": true
     },
     "421613": {
         "display_name": "Arb. Goerli",
-        "network_name": "arbitrum-goerli"
+        "network_name": "arbitrum-goerli",
+        "testnet": true
     },
     "421614": {
         "display_name": "Arb. Sepolia",
-        "network_name": "arbitrum-sepolia"
+        "network_name": "arbitrum-sepolia",
+        "testnet": true
     },
     "534353": {
         "display_name": "Scroll Alpha",
         "hostedRPC": "https://alpha-rpc.scroll.io/l2",
-        "network_name": "scroll-alpha"
+        "network_name": "scroll-alpha",
+        "testnet": true
     },
     "1337702": {
         "network_name": "kintsugi",
-        "deprecated": true
+        "deprecated": true,
+        "testnet": true
     },
     "11155111": {
         "display_name": "Sepolia",
@@ -256,16 +275,19 @@
         "atprotoBot": "did:plc:u4d5v5zsl5jb2y33vtfhyjo5",
         "realityETHIndexerSupport": true,
         "indexer_batch_size": 10000,
-        "blocksPerDay": 7200
+        "blocksPerDay": 7200,
+        "testnet": true
     },
     "11155420": {
         "display_name": "OP Sepolia",
-        "network_name": "optimism-sepolia"
+        "network_name": "optimism-sepolia",
+        "testnet": true
     },
     "88558801": {
         "hostedRPC": "https://testnet.rpc.backstop.technology",
         "explorerURL": "https://testnet.explorer.backstop.technology/",
         "network_name": "backstopTestnet1",
-        "graphURL": "https://testnet.graph.backstop.technology/subgraphs/name/realityeth-backstop"
+        "graphURL": "https://testnet.graph.backstop.technology/subgraphs/name/realityeth-backstop",
+        "testnet": true
     }
 }
