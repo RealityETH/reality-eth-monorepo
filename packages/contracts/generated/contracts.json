@@ -560,7 +560,9 @@
                 "block": 68001879,
                 "token_address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
                 "notes": null,
-                "arbitrators": {}
+                "arbitrators": {
+                    "0x6116E64366A1D70A270235f31C8Ff29012E58812": "Kleros"
+                }
             }
         }
     },
